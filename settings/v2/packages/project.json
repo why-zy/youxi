@@ -1,0 +1,13 @@
+{
+  "__version__": "1.0.6",
+  "general": {
+    "designResolution": {
+      "width": 720,
+      "height": 1280,
+      "fitWidth": false,
+      "fitHeight": true
+    },
+    "startScene": "1a2b3c4d-5e6f-7890-abcd-ef1234567890"
+  },
+  "custom_joint_texture_layouts": []
+}

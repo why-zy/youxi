@@ -1,0 +1,16 @@
+{
+  "platform": "web-mobile",
+  "buildPath": "project://build",
+  "debug": true,
+  "startScene": "1a2b3c4d-5e6f-7890-abcd-ef1234567890",
+  "scenes": [
+    {
+      "url": "db://assets/scenes/Lobby.scene",
+      "uuid": "1a2b3c4d-5e6f-7890-abcd-ef1234567890"
+    },
+    {
+      "url": "db://assets/scenes/Table.scene",
+      "uuid": "2b3c4d5e-6f70-8901-bcde-f12345678901"
+    }
+  ]
+}

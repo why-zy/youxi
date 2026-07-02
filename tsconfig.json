@@ -1,0 +1,14 @@
+{
+  "compilerOptions": {
+    "module": "ES2015",
+    "lib": ["ES2016", "DOM"],
+    "target": "ES2015",
+    "experimentalDecorators": true,
+    "skipLibCheck": true,
+    "outDir": "temp/tsc",
+    "moduleResolution": "node",
+    "strict": true,
+    "types": ["cc"]
+  },
+  "exclude": ["node_modules", "library", "local", "temp", "build"]
+}

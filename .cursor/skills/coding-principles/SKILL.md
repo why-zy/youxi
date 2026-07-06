@@ -1,6 +1,6 @@
 ---
-description: 编码时最小改动、匹配现有风格、避免过度工程
-alwaysApply: true
+name: coding-principles
+description: 编码时最小改动、匹配现有风格、避免过度工程。写代码、改代码、做 code review 时遵循。
 ---
 
 # 编码原则

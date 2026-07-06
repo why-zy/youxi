@@ -2,6 +2,7 @@ import { _decorator, Color, Component, Label, Node } from 'cc';
 import { CardView } from '../components/CardView';
 import { GameRouter } from '../GameRouter';
 import { GameTheme } from '../GameTheme';
+import { UIInteract } from '../UIInteract';
 import { UIFactory } from '../UIFactory';
 import { GameContext } from '../game/GameContext';
 import { GameSession, HUMAN_SEAT } from '../game/GameSession';
@@ -22,6 +23,9 @@ export class TableScene extends Component {
     private debugRoot: Node | null = null;
     private titleLabel: Label | null = null;
     private aiTimer = 0;
+    private passBtn: Node | null = null;
+    private hintBtn: Node | null = null;
+    private playBtn: Node | null = null;
 
     onLoad(): void {
         this.buildUi();
@@ -213,13 +217,14 @@ export class TableScene extends Component {
             if (active) {
                 const pulse = UIFactory.createColorBlock(
                     seat,
-                    156,
-                    104,
+                    160,
+                    108,
                     GameTheme.colors.seatPulse,
                     GameTheme.colors.accent,
                     'Pulse',
                 );
                 pulse.setSiblingIndex(0);
+                UIInteract.startPulse(seat);
             }
             const isAi = !p.isHuman;
             const avatar = UIFactory.createNode('Av', 46, 46, seat);
@@ -268,7 +273,10 @@ export class TableScene extends Component {
         bar.name = 'ActionBar';
 
         UIFactory.createSecondaryButton(bar, '不出', 116, 66, () => this.onPass(), 0).setPosition(-228, 0, 0);
+        this.passBtn = bar.getChildByName('Btn_不出') ?? null;
+
         UIFactory.createSecondaryButton(bar, '提示', 116, 66, () => this.onHint(), 0).setPosition(-88, 0, 0);
+        this.hintBtn = bar.getChildByName('Btn_提示') ?? null;
 
         this.cheBtn = UIFactory.createButton(
             bar,
@@ -283,6 +291,7 @@ export class TableScene extends Component {
         this.cheBtn.setPosition(52, 0, 0);
 
         UIFactory.createPrimaryButton(bar, '出牌', 168, 72, () => this.onPlay(), 0).setPosition(212, 0, 0);
+        this.playBtn = bar.getChildByName('BtnPrimary_出牌') ?? null;
     }
 
     private onToggleCard(id: string): void {
@@ -311,6 +320,9 @@ export class TableScene extends Component {
             this.runAiUntilHuman();
         } else if (this.msgLabel) {
             this.msgLabel.string = '牌型不合法或压不过上家';
+            if (this.playBtn) {
+                UIInteract.shake(this.playBtn);
+            }
         }
     }
 
@@ -362,6 +374,7 @@ export class TableScene extends Component {
         if (this.cheBtn) {
             this.cheBtn.active = this.session.canHumanChe();
         }
+        this.refreshActionBar();
         this.refreshPile();
         this.refreshHand();
         this.rebuildSeats();
@@ -375,9 +388,10 @@ export class TableScene extends Component {
         if (this.cheBtn) {
             this.cheBtn.active = this.session.canHumanChe();
         }
+        this.refreshActionBar();
         this.rebuildSeats();
         this.scheduleOnce(() => this.refreshPile(), 0.05);
-        this.scheduleOnce(() => this.refreshHand(), 0.1);
+        this.scheduleOnce(() => this.refreshHand(true), 0.1);
     }
 
     private rebuildSeats(): void {
@@ -387,6 +401,21 @@ export class TableScene extends Component {
         this.seatRoot.removeAllChildren();
         const size = UIFactory.getVisibleSize();
         this.buildSeats(this.seatRoot, size.width);
+    }
+
+    private refreshActionBar(): void {
+        const myTurn = this.session.currentSeat === HUMAN_SEAT && this.session.phase === 'playing';
+        const canAct = (btn: Node | null): void => {
+            if (btn) {
+                UIFactory.setButtonEnabled(btn, myTurn);
+            }
+        };
+        canAct(this.passBtn);
+        canAct(this.hintBtn);
+        canAct(this.playBtn);
+        if (this.cheBtn) {
+            this.cheBtn.active = myTurn && this.session.canHumanChe();
+        }
     }
 
     private refreshPile(): void {
@@ -413,8 +442,9 @@ export class TableScene extends Component {
         const startX = -((play.cards.length - 1) * gap) / 2;
         play.cards.forEach((c, i) => {
             const viewComp = CardView.create(this.pileRoot!, c, true);
-            viewComp.node.setScale(0.75, 0.75, 1);
+            viewComp.node.setScale(0.78, 0.78, 1);
             viewComp.node.setPosition(startX + i * gap, 0, 0);
+            UIInteract.popIn(viewComp.node, i * 0.04);
         });
         const desc = play.cheLocked
             ? '扯 · 仅炸弹可压'
@@ -426,20 +456,37 @@ export class TableScene extends Component {
         UIFactory.createLabel(this.pileRoot, desc, 20, GameTheme.colors.gold, -78, true);
     }
 
-    private refreshHand(): void {
+    private refreshHand(animateIn = false): void {
         if (!this.handRoot) {
             return;
         }
         this.handRoot.removeAllChildren();
         const hand = this.session.human.hand;
-        const gap = Math.min(56, 640 / Math.max(hand.length, 1));
-        const startX = -((hand.length - 1) * gap) / 2;
+        const n = hand.length;
+        const gap = Math.min(54, 620 / Math.max(n, 1));
+        const maxFan = Math.min(42, n * 3.2);
+        const startX = -((n - 1) * gap) / 2;
+        const mid = n > 1 ? (n - 1) / 2 : 1;
+
         hand.forEach((card, i) => {
             const viewComp = CardView.create(this.handRoot!, card, true, (id) => this.onToggleCard(id));
             const selected = this.selectedIds.has(card.id);
+            const baseY = 0;
+            const offset = i - mid;
+            const fanAngle = n > 1 ? (offset / mid) * maxFan * 0.5 : 0;
+            const fanY = Math.abs(offset) * 2.5;
+            const x = startX + i * gap;
+            const restY = baseY - fanY;
+
+            viewComp.setBaseY(restY);
+            viewComp.node.setPosition(x, restY, 0);
+            viewComp.node.setRotationFromEuler(0, 0, fanAngle);
+            viewComp.node.setScale(0.94, 0.94, 1);
             viewComp.setSelected(selected);
-            viewComp.node.setPosition(startX + i * gap, selected ? 22 : 0, 0);
-            viewComp.node.setScale(0.92, 0.92, 1);
+
+            if (animateIn) {
+                UIInteract.popIn(viewComp.node, i * 0.02, 0.9);
+            }
         });
     }
 }

@@ -1,6 +1,7 @@
 import { _decorator, Color, Component, Label, Node } from 'cc';
 import { GameRouter } from '../GameRouter';
 import { GameTheme } from '../GameTheme';
+import { UIInteract } from '../UIInteract';
 import { UIFactory } from '../UIFactory';
 
 const { ccclass } = _decorator;
@@ -49,6 +50,10 @@ export class LobbyScene extends Component {
         this.buildRoomList(root, size.width);
         this.buildBottomTabs(root, size.width);
         UIFactory.applyLayer(root);
+        const vsAi = root.getChildByName('VsAiCard');
+        if (vsAi) {
+            UIInteract.popIn(vsAi, 0.12, 0.92);
+        }
     }
 
     private buildTopBar(parent: Node, width: number): void {
@@ -186,9 +191,9 @@ export class LobbyScene extends Component {
 
         rooms.forEach((room, index) => {
             const itemW = width - 80;
-            const itemH = 92;
-            const item = UIFactory.createNode(room.name, itemW, itemH, panel);
-            item.setPosition(0, 24 - index * 102, 0);
+            const itemH = 96;
+            const item = UIFactory.createTappableRow(panel, itemW, itemH, () => GameRouter.goTableVsAi(), room.name);
+            item.setPosition(0, 24 - index * 106, 0);
 
             UIFactory.drawRoundRect(
                 item,
@@ -204,17 +209,22 @@ export class LobbyScene extends Component {
             stripe.setPosition(-itemW * 0.5 + 24, 0, 0);
             UIFactory.drawRoundRect(stripe, 8, itemH - 28, 4, room.accentStroke, undefined);
 
+            const icon = UIFactory.createNode('Icon', 52, 52, item);
+            icon.setPosition(-itemW * 0.38, 0, 0);
+            UIFactory.drawRoundRect(icon, 52, 52, 26, room.accent, room.accentStroke, 2);
+            UIFactory.createLabel(icon, room.name.charAt(0), 26, GameTheme.colors.textPrimary, 0, true);
+
             const title = UIFactory.createNode('Title', 220, 40, item);
-            title.setPosition(-itemW * 0.18, 14, 0);
+            title.setPosition(-itemW * 0.14, 14, 0);
             const titleLabel = title.addComponent(Label);
             titleLabel.string = room.name;
-            UIFactory.applyLabelStyle(titleLabel, 32, GameTheme.colors.textPrimary, true, Label.HorizontalAlign.LEFT);
+            UIFactory.applyLabelStyle(titleLabel, 30, GameTheme.colors.textPrimary, true, Label.HorizontalAlign.LEFT);
 
             const desc = UIFactory.createNode('Desc', 280, 32, item);
-            desc.setPosition(-itemW * 0.12, -18, 0);
+            desc.setPosition(-itemW * 0.08, -18, 0);
             const descLabel = desc.addComponent(Label);
             descLabel.string = room.desc;
-            UIFactory.applyLabelStyle(descLabel, 22, GameTheme.colors.textSecondary, false, Label.HorizontalAlign.LEFT);
+            UIFactory.applyLabelStyle(descLabel, 20, GameTheme.colors.textSecondary, false, Label.HorizontalAlign.LEFT);
 
             UIFactory.createPillBadge(
                 item,
@@ -229,6 +239,7 @@ export class LobbyScene extends Component {
 
             const entry = UIFactory.createSecondaryButton(item, '进入', 118, 48, () => GameRouter.goTableVsAi(), 0);
             entry.setPosition(itemW * 0.3, 0, 0);
+            UIInteract.popIn(item, index * 0.06, 0.94);
         });
     }
 

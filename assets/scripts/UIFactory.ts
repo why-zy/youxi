@@ -11,8 +11,10 @@ import {
     EventTouch,
     view,
     find,
+    UIOpacity,
 } from 'cc';
 import { GameTheme } from './GameTheme';
+import { UIInteract } from './UIInteract';
 
 export const UI_LAYER = Layers.Enum.UI_2D;
 
@@ -257,6 +259,16 @@ export class UIFactory {
         deco.setPosition(0, height * 0.37, 0);
         UIFactory.drawRoundRect(deco, width * 0.66, 2, 1, GameTheme.colors.panelStrokeDim, undefined, 0);
 
+        const grain = UIFactory.createNode('Grain', width, height, bg);
+        const g = grain.addComponent(Graphics);
+        g.lineWidth = 1;
+        g.strokeColor = new Color(255, 255, 255, 6);
+        for (let i = -height; i < width + height; i += 28) {
+            g.moveTo(i, -height * 0.5);
+            g.lineTo(i + height, height * 0.5);
+        }
+        g.stroke();
+
         return bg;
     }
 
@@ -404,32 +416,42 @@ export class UIFactory {
     }
 
     static addPressFeedback(node: Node): void {
-        const sx = node.scale.x;
-        const sy = node.scale.y;
-        const face = node.getChildByName('PressFace') ?? node.getChildByName('Face');
-        const facePos = face?.position.clone() ?? null;
-        const shine = node.getChildByName('BtnShine') ?? node.getChildByName('Shine');
-        const shinePos = shine?.position.clone() ?? null;
         node.on(Node.EventType.TOUCH_START, () => {
-            node.setScale(sx * 0.97, sy * 0.97, 1);
-            if (face && facePos) {
-                face.setPosition(facePos.x, facePos.y - 2, facePos.z);
+            if (!node.active) {
+                return;
             }
-            if (shine && shinePos) {
-                shine.setPosition(shinePos.x, shinePos.y - 2, shinePos.z);
-            }
+            UIInteract.pressDown(node);
         });
         const reset = (): void => {
-            node.setScale(sx, sy, 1);
-            if (face && facePos) {
-                face.setPosition(facePos.x, facePos.y, facePos.z);
-            }
-            if (shine && shinePos) {
-                shine.setPosition(shinePos.x, shinePos.y, shinePos.z);
-            }
+            UIInteract.pressUp(node);
         };
         node.on(Node.EventType.TOUCH_END, reset);
         node.on(Node.EventType.TOUCH_CANCEL, reset);
+    }
+
+    static setButtonEnabled(node: Node, enabled: boolean): void {
+        const opacity = node.getComponent(UIOpacity) ?? node.addComponent(UIOpacity);
+        opacity.opacity = enabled ? 255 : 108;
+        const labels = node.getComponentsInChildren(Label);
+        for (const label of labels) {
+            label.color = enabled ? GameTheme.colors.textPrimary : GameTheme.colors.textDisabled;
+        }
+    }
+
+    static createTappableRow(
+        parent: Node,
+        width: number,
+        height: number,
+        onTap: () => void,
+        name = 'TappableRow',
+    ): Node {
+        const row = UIFactory.createNode(name, width, height, parent);
+        UIFactory.addPressFeedback(row);
+        row.on(Node.EventType.TOUCH_END, (event: EventTouch) => {
+            event.propagationStopped = true;
+            onTap();
+        });
+        return row;
     }
 
     static createButton(

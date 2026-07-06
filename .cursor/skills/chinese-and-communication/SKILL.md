@@ -1,6 +1,6 @@
 ---
-description: 使用简体中文回复，并遵循代码引用与写作风格约定
-alwaysApply: true
+name: chinese-and-communication
+description: 使用简体中文回复，并遵循代码引用与写作风格约定。与用户沟通、写回复、写 PR/提交说明时始终遵循。
 ---
 
 # 中文回复与沟通风格

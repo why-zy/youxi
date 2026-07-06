@@ -1,6 +1,6 @@
 ---
-description: Agent 必须亲自执行命令、完整遵循指令、遇错不放弃
-alwaysApply: true
+name: agent-execution
+description: Agent 必须亲自执行命令、完整遵循指令、遇错不放弃。执行任务、调查问题、使用工具时遵循。
 ---
 
 # Agent 执行原则

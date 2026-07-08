@@ -1,4 +1,6 @@
 import {
+    BlockInputEvents,
+    Button,
     Camera,
     Color,
     Graphics,
@@ -17,6 +19,8 @@ import { GameTheme } from './GameTheme';
 import { UIInteract } from './UIInteract';
 
 export const UI_LAYER = Layers.Enum.UI_2D;
+
+export type ButtonVariant = 'primary' | 'secondary' | 'danger';
 
 function scaleColor(color: Color, factor: number, alpha = color.a): Color {
     return new Color(
@@ -114,7 +118,7 @@ export class UIFactory {
             return;
         }
         cam.clearFlags = Camera.ClearFlag.SOLID_COLOR;
-        cam.clearColor = GameTheme.colors.bgBottom.clone();
+        cam.clearColor = GameTheme.surface.base.clone();
     }
 
     static setupSceneHost(host: Node): void {
@@ -226,50 +230,31 @@ export class UIFactory {
         const bg = UIFactory.createNode('Background', width, height, parent);
         bg.setSiblingIndex(0);
 
-        UIFactory.createColorBlock(bg, width, height, GameTheme.colors.bgBottom, undefined, 'BgBottom', 0);
-        const mid = UIFactory.createColorBlock(bg, width, height * 0.64, GameTheme.colors.bgMid, undefined, 'BgMid', 0);
-        mid.setPosition(0, height * 0.1, 0);
-        const top = UIFactory.createColorBlock(bg, width, height * 0.48, GameTheme.colors.bgTop, undefined, 'BgTop', 0);
-        top.setPosition(0, height * 0.29, 0);
-
-        const topGlow = UIFactory.createNode('TopGlow', width * 0.78, height * 0.28, bg);
-        topGlow.setPosition(0, height * 0.26, 0);
-        drawGraphicsEllipse(topGlow, width * 0.78, height * 0.28, new Color(255, 222, 164, 18));
-
-        const leftGlow = UIFactory.createNode('LeftGlow', width * 0.4, height * 0.4, bg);
-        leftGlow.setPosition(-width * 0.32, height * 0.02, 0);
-        drawGraphicsEllipse(leftGlow, width * 0.4, height * 0.4, new Color(58, 156, 118, 18));
-
-        const rightGlow = UIFactory.createNode('RightGlow', width * 0.42, height * 0.32, bg);
-        rightGlow.setPosition(width * 0.34, -height * 0.08, 0);
-        drawGraphicsEllipse(rightGlow, width * 0.42, height * 0.32, new Color(54, 94, 156, 16));
-
-        const vignette = UIFactory.createColorBlock(
-            bg,
-            width,
-            height * 0.4,
-            GameTheme.colors.vignette,
-            undefined,
-            'Vignette',
-            0,
-        );
-        vignette.setPosition(0, -height * 0.3, 0);
-
-        const deco = UIFactory.createNode('DecoLine', width * 0.66, 2, bg);
-        deco.setPosition(0, height * 0.37, 0);
-        UIFactory.drawRoundRect(deco, width * 0.66, 2, 1, GameTheme.colors.panelStrokeDim, undefined, 0);
-
-        const grain = UIFactory.createNode('Grain', width, height, bg);
-        const g = grain.addComponent(Graphics);
-        g.lineWidth = 1;
-        g.strokeColor = new Color(255, 255, 255, 6);
-        for (let i = -height; i < width + height; i += 28) {
-            g.moveTo(i, -height * 0.5);
-            g.lineTo(i + height, height * 0.5);
-        }
-        g.stroke();
+        const g = bg.addComponent(Graphics);
+        g.fillColor = GameTheme.surface.base;
+        g.rect(-width / 2, -height / 2, width, height);
+        g.fill();
+        g.fillColor = new Color(15, 23, 42, 255);
+        g.rect(-width / 2, -height / 2, width, height * 0.55);
+        g.fill();
+        g.fillColor = new Color(21, 128, 61, 22);
+        g.circle(-width * 0.22, height * 0.12, width * 0.28);
+        g.fill();
+        g.fillColor = new Color(217, 119, 6, 18);
+        g.circle(width * 0.25, -height * 0.06, width * 0.22);
+        g.fill();
+        g.fillColor = new Color(255, 255, 255, 8);
+        g.circle(0, 0, width * 0.35);
+        g.fill();
+        g.fillColor = new Color(0, 0, 0, 120);
+        g.rect(-width / 2, -height / 2, width, height * 0.22);
+        g.fill();
 
         return bg;
+    }
+
+    static createCinematicBackground(parent: Node, width: number, height: number): Node {
+        return UIFactory.createRichBackground(parent, width, height);
     }
 
     static createGradientBackground(parent: Node, width: number, height: number): Node {
@@ -431,10 +416,22 @@ export class UIFactory {
 
     static setButtonEnabled(node: Node, enabled: boolean): void {
         const opacity = node.getComponent(UIOpacity) ?? node.addComponent(UIOpacity);
-        opacity.opacity = enabled ? 255 : 108;
+        opacity.opacity = enabled ? 255 : Math.round(255 * GameTheme.opacity.disabled);
+        let block = node.getComponent(BlockInputEvents);
+        if (!enabled) {
+            if (!block) {
+                block = node.addComponent(BlockInputEvents);
+            }
+        } else if (block) {
+            block.destroy();
+        }
+        const btn = node.getComponent(Button);
+        if (btn) {
+            btn.interactable = enabled;
+        }
         const labels = node.getComponentsInChildren(Label);
         for (const label of labels) {
-            label.color = enabled ? GameTheme.colors.textPrimary : GameTheme.colors.textDisabled;
+            label.color = enabled ? GameTheme.onSurface.primary : GameTheme.onSurface.disabled;
         }
     }
 
@@ -619,5 +616,277 @@ export class UIFactory {
         glow.setPosition(0, height * 0.5 - 10, 0);
         UIFactory.drawRoundRect(glow, width * 0.6, 18, 9, GameTheme.colors.shine, undefined, 0);
         return dock;
+    }
+
+    static createSurface(
+        parent: Node,
+        name: string,
+        width: number,
+        height: number,
+        y = 0,
+        elevated = false,
+    ): Node {
+        const node = UIFactory.createNode(name, width, height, parent);
+        node.setPosition(0, y, 0);
+        UIFactory.drawDropShadow(node, width + 8, height + 10, GameTheme.radius.lg + 2, -6, GameTheme.elevation.md.alpha);
+        const bg = elevated ? GameTheme.surface.elevated : GameTheme.surface.overlay;
+        UIFactory.drawRoundRect(node, width, height, GameTheme.radius.lg, bg, GameTheme.surface.hairline, 1);
+        const hi = UIFactory.createNode('SurfaceHi', width - 24, 22, node);
+        hi.setPosition(0, height * 0.5 - 18, 0);
+        UIFactory.drawRoundRect(hi, width - 24, 22, 8, new Color(255, 255, 255, 10), undefined, 0);
+        return node;
+    }
+
+    static createGameButton(
+        parent: Node,
+        text: string,
+        width: number,
+        height: number,
+        variant: ButtonVariant,
+        onTap?: () => void,
+        y = 0,
+    ): Node {
+        const h = Math.max(height, GameTheme.touch.minTarget);
+        const colors = {
+            primary: { fill: GameTheme.brand.gold, stroke: GameTheme.brand.goldDark, text: GameTheme.onSurface.inverse },
+            secondary: { fill: GameTheme.surface.elevated, stroke: GameTheme.surface.hairline, text: GameTheme.onSurface.primary },
+            danger: { fill: GameTheme.brand.danger, stroke: GameTheme.brand.che, text: GameTheme.onSurface.primary },
+        }[variant];
+        const btn = UIFactory.createNode(`Btn_${text}`, width, h, parent);
+        btn.setPosition(0, y, 0);
+        const radius = Math.min(GameTheme.radius.md, h * 0.45);
+        UIFactory.drawDropShadow(btn, width + 6, h + 8, radius + 2, -5, GameTheme.elevation.sm.alpha);
+        UIFactory.drawRoundRect(btn, width, h, radius, colors.fill, colors.stroke, variant === 'secondary' ? 1.5 : 2);
+        UIFactory.createLabel(btn, text, GameTheme.typography.label, colors.text, 0, true, Label.HorizontalAlign.CENTER, width - 12);
+        const button = btn.addComponent(Button);
+        button.transition = Button.Transition.NONE;
+        UIFactory.addPressFeedback(btn);
+        if (onTap) {
+            btn.on(Button.EventType.CLICK, onTap, btn);
+            btn.on(Node.EventType.TOUCH_END, (e: EventTouch) => {
+                e.propagationStopped = true;
+            });
+        }
+        return btn;
+    }
+
+    static createSeatChip(
+        parent: Node,
+        name: string,
+        displayName: string,
+        isSelf = false,
+    ): { root: Node; nameLabel: Label; countLabel: Label; turnRing: Node } {
+        const root = UIFactory.createNode(name, 96, 120, parent);
+        const turnRing = UIFactory.createNode('TurnRing', 80, 80, root);
+        turnRing.setPosition(0, 14, 0);
+        turnRing.active = false;
+        UIFactory.drawRoundRect(
+            turnRing,
+            80,
+            80,
+            40,
+            new Color(0, 0, 0, 0),
+            GameTheme.brand.gold,
+            3,
+        );
+
+        const avatar = UIFactory.createNode('Avatar', 64, 64, root);
+        avatar.setPosition(0, 14, 0);
+        UIFactory.drawRoundRect(
+            avatar,
+            64,
+            64,
+            32,
+            isSelf ? GameTheme.brand.primary : GameTheme.surface.elevated,
+            isSelf ? GameTheme.brand.gold : GameTheme.surface.hairline,
+            2,
+        );
+        UIFactory.createLabel(avatar, displayName.charAt(0), GameTheme.typography.subtitle, GameTheme.onSurface.primary, 0, true);
+
+        const nameLabel = UIFactory.createLabel(root, displayName, GameTheme.typography.caption, GameTheme.onSurface.secondary, -28);
+        const countLabel = UIFactory.createLabel(root, '0 张', GameTheme.typography.label, GameTheme.brand.gold, -48);
+        return { root, nameLabel, countLabel, turnRing };
+    }
+
+    static createWoodTable(
+        parent: Node,
+        width: number,
+        height: number,
+        y = 0,
+    ): { root: Node; pit: Node } {
+        const root = UIFactory.createNode('WoodTable', width + 44, height + 44, parent);
+        root.setPosition(0, y, 0);
+        UIFactory.drawDropShadow(root, width + 20, height + 24, 30, -12, GameTheme.elevation.lg.alpha);
+
+        const frame = UIFactory.createNode('Frame', width + 40, height + 40, root);
+        UIFactory.drawRoundRect(frame, width + 40, height + 40, 28, GameTheme.table.wood, GameTheme.table.rail, 3);
+        const frameHi = UIFactory.createNode('FrameHi', width + 24, 14, root);
+        frameHi.setPosition(0, (height + 40) * 0.5 - 12, 0);
+        UIFactory.drawRoundRect(frameHi, width + 24, 14, 6, GameTheme.table.woodHi, undefined, 0);
+
+        const felt = UIFactory.createNode('Felt', width, height, root);
+        const feltGfx = felt.addComponent(Graphics);
+        feltGfx.fillColor = GameTheme.table.felt;
+        feltGfx.roundRect(-width / 2, -height / 2, width, height, height * 0.42);
+        feltGfx.fill();
+        feltGfx.fillColor = GameTheme.table.feltDark;
+        feltGfx.roundRect(-width / 2 + 10, -height / 2 + 10, width - 20, height - 20, height * 0.38);
+        feltGfx.fill();
+        feltGfx.lineWidth = 1.5;
+        feltGfx.strokeColor = GameTheme.table.line;
+        feltGfx.ellipse(0, 0, width * 0.38, height * 0.18);
+        feltGfx.stroke();
+
+        const pit = UIFactory.createNode('Pit', width * 0.56, 76, root);
+        pit.setPosition(0, -18, 0);
+        UIFactory.drawRoundRect(pit, width * 0.56, 76, 16, GameTheme.table.well, GameTheme.table.line, 1);
+        return { root, pit };
+    }
+
+    static createBottomNav(
+        parent: Node,
+        width: number,
+        y: number,
+        items: { id: string; label: string }[],
+        activeId: string,
+        onSelect: (id: string) => void,
+    ): Node {
+        const barH = 72;
+        const bar = UIFactory.createNode('BottomNav', width, barH, parent);
+        bar.setPosition(0, y, 0);
+        UIFactory.drawRoundRect(bar, width, barH, 0, new Color(15, 23, 42, 235), GameTheme.surface.hairline, 1);
+        const step = width / items.length;
+        items.forEach((item, i) => {
+            const tab = UIFactory.createNode(item.id, step, barH, bar);
+            tab.setPosition(-width / 2 + step * (i + 0.5), 0, 0);
+            const active = item.id === activeId;
+            const icon = UIFactory.createNode('Icon', 32, 24, tab);
+            icon.setPosition(0, 10, 0);
+            UIFactory.drawRoundRect(
+                icon,
+                32,
+                24,
+                6,
+                active ? GameTheme.brand.gold : GameTheme.surface.elevated,
+                active ? GameTheme.brand.goldDark : GameTheme.surface.hairline,
+                1,
+            );
+            UIFactory.createLabel(
+                tab,
+                item.label,
+                GameTheme.typography.caption,
+                active ? GameTheme.brand.gold : GameTheme.onSurface.muted,
+                -16,
+                active,
+            );
+            if (active) {
+                const indicator = UIFactory.createNode('Indicator', 28, 4, tab);
+                indicator.setPosition(0, -28, 0);
+                UIFactory.drawRoundRect(indicator, 28, 4, 2, GameTheme.brand.gold, undefined, 0);
+            }
+            const btn = tab.addComponent(Button);
+            btn.transition = Button.Transition.NONE;
+            tab.on(Button.EventType.CLICK, () => onSelect(item.id), tab);
+            UIFactory.addPressFeedback(tab);
+        });
+        return bar;
+    }
+
+    static createStatusToast(parent: Node, text: string, y = 0): { root: Node; label: Label } {
+        const tw = 520;
+        const th = 40;
+        const root = UIFactory.createNode('StatusToast', tw, th, parent);
+        root.setPosition(0, y, 0);
+        UIFactory.drawRoundRect(root, tw, th, th / 2, new Color(15, 23, 42, 210), GameTheme.surface.hairline, 1);
+        const label = UIFactory.createLabel(root, text, GameTheme.typography.label, GameTheme.onSurface.secondary, 0, false, Label.HorizontalAlign.CENTER, tw - 24);
+        return { root, label };
+    }
+
+    static createTopBar(parent: Node, width: number, y: number): Node {
+        const barH = 64;
+        const bar = UIFactory.createNode('TopBar', width, barH, parent);
+        bar.setPosition(0, y, 0);
+        UIFactory.drawRoundRect(bar, width, barH, 0, new Color(15, 23, 42, 220), GameTheme.surface.hairline, 1);
+        return bar;
+    }
+
+    static createCoinCapsule(parent: Node, amount: string, x: number, y: number): Node {
+        const w = 128;
+        const h = 36;
+        const node = UIFactory.createNode('CoinCapsule', w, h, parent);
+        node.setPosition(x, y, 0);
+        UIFactory.drawRoundRect(node, w, h, h / 2, GameTheme.surface.elevated, GameTheme.brand.gold, 1.5);
+        UIFactory.createLabel(node, `金币 ${amount}`, GameTheme.typography.label, GameTheme.brand.gold, 0, true, Label.HorizontalAlign.CENTER, w - 8);
+        return node;
+    }
+
+    static createAvatarChip(parent: Node, name: string, x: number, y: number): Node {
+        const node = UIFactory.createNode('AvatarChip', 44, 44, parent);
+        node.setPosition(x, y, 0);
+        UIFactory.drawRoundRect(node, 44, 44, 22, GameTheme.brand.primary, GameTheme.brand.gold, 2);
+        UIFactory.createLabel(node, name.charAt(0), GameTheme.typography.body, GameTheme.onSurface.primary, 0, true);
+        return node;
+    }
+
+    static createModeCard(
+        parent: Node,
+        title: string,
+        subtitle: string,
+        width: number,
+        height: number,
+        y: number,
+        featured = false,
+        onTap?: () => void,
+    ): Node {
+        const card = UIFactory.createSurface(parent, 'ModeCard', width, height, y, featured);
+        const icon = UIFactory.createNode('Icon', 72, 72, card);
+        icon.setPosition(-width / 2 + 56, 0, 0);
+        UIFactory.drawRoundRect(
+            icon,
+            72,
+            72,
+            GameTheme.radius.md,
+            featured ? GameTheme.brand.gold : GameTheme.brand.primary,
+            featured ? GameTheme.brand.goldDark : GameTheme.brand.primaryDark,
+            2,
+        );
+        const titleLbl = UIFactory.createLabel(card, title, GameTheme.typography.body, GameTheme.onSurface.primary, 12, true, Label.HorizontalAlign.LEFT, width - 150);
+        titleLbl.node.setPosition(20, 0, 0);
+        const subLbl = UIFactory.createLabel(card, subtitle, GameTheme.typography.caption, GameTheme.onSurface.muted, -14, false, Label.HorizontalAlign.LEFT, width - 150);
+        subLbl.node.setPosition(20, 0, 0);
+        if (!featured) {
+            const arrow = UIFactory.createNode('Arrow', 16, 16, card);
+            arrow.setPosition(width / 2 - 28, 0, 0);
+            const ag = arrow.addComponent(Graphics);
+            ag.fillColor = GameTheme.onSurface.muted;
+            ag.moveTo(-6, 6);
+            ag.lineTo(6, 0);
+            ag.lineTo(-6, -6);
+            ag.close();
+            ag.fill();
+        }
+        if (onTap) {
+            UIFactory.createTappableRow(card, width, height, onTap, 'TapArea');
+        }
+        return card;
+    }
+
+    static createActionDock(parent: Node, width: number, y: number): Node {
+        const h = 88;
+        const dock = UIFactory.createNode('ActionDock', width, h, parent);
+        dock.setPosition(0, y, 0);
+        UIFactory.drawRoundRect(dock, width, h, 0, new Color(15, 23, 42, 238), GameTheme.surface.hairline, 1);
+        const hi = UIFactory.createNode('DockHi', width * 0.5, 12, dock);
+        hi.setPosition(0, h / 2 - 8, 0);
+        UIFactory.drawRoundRect(hi, width * 0.5, 12, 6, new Color(255, 255, 255, 8), undefined, 0);
+        return dock;
+    }
+
+    static popIn(node: Node, delaySec = 0, fromScale = 0.88): void {
+        UIInteract.popIn(node, delaySec, fromScale);
+    }
+
+    static staggerPopIn(nodes: Node[], startDelaySec = 0): void {
+        UIInteract.staggerPopIn(nodes, startDelaySec);
     }
 }

@@ -122,8 +122,10 @@ export class PengYouGame extends Component {
         const size = UIFactory.getVisibleSize();
         const bg = UIFactory.createNode('BootBg', size.width, size.height, canvas);
         bg.setSiblingIndex(0);
-        UIFactory.drawRoundRect(bg, size.width, size.height, 0, GameTheme.colors.bgTop, undefined);
-        UIFactory.createLabel(bg, '渠县朋友 · 加载中…', 28, GameTheme.colors.gold, 0, true);
+        UIFactory.createCinematicBackground(bg, size.width, size.height);
+        UIFactory.createLabel(bg, GameTheme.appName, GameTheme.typography.display, GameTheme.brand.goldLight, 24, true);
+        UIFactory.createLabel(bg, GameTheme.appSlogan, GameTheme.typography.body, GameTheme.onSurface.secondary, -32);
+        UIFactory.createLabel(bg, '加载中…', GameTheme.typography.caption, GameTheme.onSurface.muted, -72);
     }
 
     private findCanvas(): Node | null {

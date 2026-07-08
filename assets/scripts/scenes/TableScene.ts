@@ -1,4 +1,4 @@
-import { _decorator, Color, Component, Label, Node } from 'cc';
+import { _decorator, Component, Label, Node } from 'cc';
 import { CardView } from '../components/CardView';
 import { GameRouter } from '../GameRouter';
 import { GameTheme } from '../GameTheme';
@@ -17,15 +17,20 @@ export class TableScene extends Component {
     private selectedIds = new Set<string>();
     private handRoot: Node | null = null;
     private pileRoot: Node | null = null;
-    private msgLabel: Label | null = null;
+    private statusToast: { root: Node; label: Label } | null = null;
     private cheBtn: Node | null = null;
     private seatRoot: Node | null = null;
     private debugRoot: Node | null = null;
-    private titleLabel: Label | null = null;
     private aiTimer = 0;
     private passBtn: Node | null = null;
     private hintBtn: Node | null = null;
     private playBtn: Node | null = null;
+    private seatChips: Array<{
+        root: Node;
+        nameLabel: Label;
+        countLabel: Label;
+        turnRing: Node;
+    }> = [];
 
     onLoad(): void {
         this.buildUi();
@@ -55,26 +60,20 @@ export class TableScene extends Component {
         const root = UIFactory.createNode('TableRoot', size.width, size.height, this.node);
         UIFactory.stretchFull(root);
 
-        UIFactory.createRichBackground(root, size.width, size.height);
-        this.buildHeader(root, size.width);
+        UIFactory.createCinematicBackground(root, size.width, size.height);
+        this.buildHeader(root, size.width, size.height);
         this.buildTable(root, size.width);
-        this.seatRoot = UIFactory.createNode('Seats', size.width, 580, root);
-        this.seatRoot.setPosition(0, 92, 0);
+        this.seatRoot = UIFactory.createNode('Seats', size.width, 560, root);
+        this.seatRoot.setPosition(0, 80, 0);
 
-        const pileTray = UIFactory.createGlassPanel(root, size.width * 0.5, 92, GameTheme.radius.lg, 126, GameTheme.colors.panelSoft);
-        pileTray.name = 'PileTray';
-        UIFactory.createLabel(pileTray, '出牌区', 18, GameTheme.colors.textMuted, 28, true);
-        this.pileRoot = UIFactory.createNode('Pile', 400, 140, root);
-        this.pileRoot.setPosition(0, 142, 0);
+        this.pileRoot = UIFactory.createNode('Pile', 420, 150, root);
+        this.pileRoot.setPosition(0, 120, 0);
 
-        const handTray = UIFactory.createGlassPanel(root, size.width - 36, 176, GameTheme.radius.xl, -382, GameTheme.colors.panelSoft);
-        handTray.name = 'HandTray';
-        UIFactory.createLabel(handTray, '你的手牌', 20, GameTheme.colors.textMuted, 62, true);
-        this.handRoot = UIFactory.createNode('Hand', size.width - 48, 180, root);
-        this.handRoot.setPosition(0, -390, 0);
-        this.buildActions(root, size.width);
+        this.handRoot = UIFactory.createNode('Hand', size.width - 40, 190, root);
+        this.handRoot.setPosition(0, -size.height * 0.5 + 220, 0);
+        this.buildActions(root, size.width, size.height);
         if (GameContext.isVsAi && GameContext.debugPanel) {
-            this.buildDebugPanel(root, size.width);
+            this.buildDebugPanel(root, size.width, size.height);
         }
         UIFactory.applyLayer(root);
         this.scheduleOnce(() => this.refreshAllStaggered(), 0.08);
@@ -92,78 +91,33 @@ export class TableScene extends Component {
         }
     }
 
-    private buildHeader(parent: Node, width: number): void {
-        const header = UIFactory.createGlassPanel(parent, width - 36, 92, GameTheme.radius.lg, 568);
-        header.name = 'Header';
+    private buildHeader(parent: Node, width: number, height: number): void {
+        const bar = UIFactory.createTopBar(parent, width, height / 2 - 48);
+        const back = UIFactory.createGameButton(bar, '返回', 96, 48, 'secondary', () => GameRouter.goLobby(), 0);
+        back.setPosition(-width / 2 + 72, 0, 0);
 
-        const back = UIFactory.createSecondaryButton(header, '返回', 104, 52, () => GameRouter.goLobby(), 0);
-        back.setPosition(-width * 0.35, 0, 0);
-
-        const titleWrap = UIFactory.createNode('TitleWrap', 380, 72, header);
-        const titleNode = UIFactory.createNode('TitleText', 380, 36, titleWrap);
-        titleNode.setPosition(0, 14, 0);
-        this.titleLabel = titleNode.addComponent(Label);
-        this.titleLabel.string = GameContext.isVsAi ? '人机场' : GameTheme.appName;
-        UIFactory.applyLabelStyle(this.titleLabel, 30, GameTheme.colors.goldLight, true);
-
-        const msgNode = UIFactory.createNode('Msg', 380, 32, titleWrap);
-        msgNode.setPosition(0, -18, 0);
-        this.msgLabel = msgNode.addComponent(Label);
-        this.msgLabel.string = GameContext.isVsAi ? '你 · 对 · 3 台电脑' : '';
-        UIFactory.applyLabelStyle(this.msgLabel, 21, GameTheme.colors.textMuted);
-
-        if (GameContext.isVsAi) {
-            UIFactory.createPillBadge(
-                header,
-                '练牌桌',
-                92,
-                34,
-                new Color(0, 0, 0, 86),
-                GameTheme.colors.textPrimary,
-                width * 0.33,
-                0,
-            );
-        }
+        this.statusToast = UIFactory.createStatusToast(bar, this.session.message || '准备开局', 0);
+        this.statusToast.root.setPosition(40, 0, 0);
     }
 
-    private buildDebugPanel(parent: Node, width: number): void {
-        this.debugRoot = UIFactory.createGlassPanel(
-            parent,
-            width - 36,
-            112,
-            GameTheme.radius.md,
-            462,
-            GameTheme.colors.panelSoft,
-        );
-        this.debugRoot.name = 'DebugPanel';
-        UIFactory.createLabel(this.debugRoot, '调试工具', 20, GameTheme.colors.gold, 44, true);
+    private buildDebugPanel(parent: Node, width: number, height: number): void {
+        this.debugRoot = UIFactory.createSurface(parent, 'DebugPanel', width - 36, 88, height * 0.5 - 180, false);
+        UIFactory.createLabel(this.debugRoot, '调试', GameTheme.typography.caption, GameTheme.brand.gold, 30, true);
 
         const mkBtn = (text: string, x: number, y: number, onTap: () => void): void => {
-            const btn = UIFactory.createSecondaryButton(this.debugRoot!, text, 136, 36, onTap, 0);
+            const btn = UIFactory.createGameButton(this.debugRoot!, text, 120, 32, 'secondary', onTap, 0);
             btn.setPosition(x, y, 0);
         };
 
-        mkBtn('新一局', -158, 8, () => this.onRestart());
-        mkBtn('看电脑牌', 0, 8, () => this.onToggleAiHands());
-        mkBtn('AI加速', 158, 8, () => this.onToggleAiSpeed());
-        mkBtn('轮到我', -158, -36, () => this.onForceMyTurn());
-        mkBtn('我先出', 0, -36, () => this.onForceLead());
+        mkBtn('新一局', -180, -8, () => this.onRestart());
+        mkBtn('看牌', -60, -8, () => this.onToggleAiHands());
+        mkBtn('加速', 60, -8, () => this.onToggleAiSpeed());
+        mkBtn('轮到我', 180, -8, () => this.onForceMyTurn());
     }
 
     private onForceMyTurn(): void {
         this.session.currentSeat = HUMAN_SEAT;
-        this.session.message = '调试：轮到你出牌（可压上家或首家出）';
-        this.aiTimer = 0;
-        this.refreshAll();
-    }
-
-    private onForceLead(): void {
-        this.session.currentSeat = HUMAN_SEAT;
-        this.session.lastPlay = null;
-        this.session.lastPlaySeat = -1;
-        this.session.passStreak = 0;
-        this.session.isFirstResponseOnTrick = false;
-        this.session.message = '调试：请你首家出牌';
+        this.session.message = '调试：轮到你出牌';
         this.aiTimer = 0;
         this.refreshAll();
     }
@@ -182,116 +136,61 @@ export class TableScene extends Component {
 
     private onToggleAiSpeed(): void {
         GameContext.aiThinkSeconds = GameContext.aiThinkSeconds <= 0.35 ? 0.7 : 0.25;
-        if (this.msgLabel) {
-            this.msgLabel.string = `AI间隔 ${GameContext.aiThinkSeconds.toFixed(2)} 秒`;
-        }
+        this.showStatus(`AI 间隔 ${GameContext.aiThinkSeconds.toFixed(2)} 秒`);
     }
 
     private buildTable(parent: Node, width: number): void {
-        const table = UIFactory.createNode('Table', width * 0.88, 520, parent);
-        table.setPosition(0, 78, 0);
-        UIFactory.drawFeltTable(table, width * 0.8, 486);
+        const tableW = width * 0.82;
+        const tableH = 460;
+        UIFactory.createWoodTable(parent, tableW, tableH, 60);
     }
 
     private buildSeats(parent: Node, width: number): void {
+        this.seatChips = [];
         const positions = [
-            { x: 0, y: 246 },
-            { x: width * 0.35, y: 34 },
-            { x: -width * 0.35, y: 34 },
-            { x: 0, y: -188 },
+            { x: 0, y: 230 },
+            { x: width * 0.34, y: 20 },
+            { x: -width * 0.34, y: 20 },
+            { x: 0, y: -200 },
         ];
         this.session.players.forEach((p, i) => {
-            const seat = UIFactory.createNode(`Seat_${i}`, 148, 96, parent);
-            seat.setPosition(positions[i].x, positions[i].y, 0);
-            const active = i === this.session.currentSeat;
-            const fill = active ? GameTheme.colors.seatActive : GameTheme.colors.seatIdle;
-            UIFactory.drawRoundRect(
-                seat,
-                148,
-                96,
-                GameTheme.radius.md,
-                fill,
-                active ? GameTheme.colors.gold : GameTheme.colors.panelStrokeDim,
-                active ? 3 : 1.5,
-            );
-            if (active) {
-                const pulse = UIFactory.createColorBlock(
-                    seat,
-                    160,
-                    108,
-                    GameTheme.colors.seatPulse,
-                    GameTheme.colors.accent,
-                    'Pulse',
-                );
-                pulse.setSiblingIndex(0);
-                UIInteract.startPulse(seat);
+            const chip = UIFactory.createSeatChip(parent, `Seat_${i}`, p.name, p.isHuman);
+            chip.root.setPosition(positions[i].x, positions[i].y, 0);
+            const tag = p.isHuman ? '我' : '电脑';
+            chip.countLabel.string = `${tag} · ${p.hand.length} 张`;
+            chip.turnRing.active = i === this.session.currentSeat;
+            if (i === this.session.currentSeat) {
+                UIInteract.startPulse(chip.turnRing, 1.02);
             }
-            const isAi = !p.isHuman;
-            const avatar = UIFactory.createNode('Av', 46, 46, seat);
-            avatar.setPosition(-44, 10, 0);
-            UIFactory.drawRoundRect(
-                avatar,
-                46,
-                46,
-                23,
-                isAi ? GameTheme.colors.secondary : GameTheme.colors.felt,
-                GameTheme.colors.goldDark,
-                2,
-            );
-            UIFactory.createLabel(avatar, isAi ? '机' : '我', 21, GameTheme.colors.textPrimary, 0, true);
-            UIFactory.createLabel(seat, p.name, 20, GameTheme.colors.textPrimary, 16, true);
-            const tag = isAi ? '电脑' : '玩家';
-            UIFactory.createLabel(seat, `${tag} · ${p.hand.length}张`, 17, GameTheme.colors.textSecondary, -10);
-            if (GameContext.showAiHands && isAi && p.hand.length > 0) {
+            if (GameContext.showAiHands && !p.isHuman && p.hand.length > 0) {
                 const preview = p.hand
-                    .slice(0, 6)
+                    .slice(0, 5)
                     .map((c) => `${c.suit}${c.rank}`)
                     .join(' ');
-                const more = p.hand.length > 6 ? '…' : '';
-                UIFactory.createLabel(seat, preview + more, 13, GameTheme.colors.gold, -34);
+                chip.nameLabel.string = preview + (p.hand.length > 5 ? '…' : '');
             }
-            if (this.session.currentSeat === i) {
-                UIFactory.createPillBadge(
-                    seat,
-                    '出牌中',
-                    72,
-                    26,
-                    GameTheme.colors.accent,
-                    GameTheme.colors.textPrimary,
-                    0,
-                    -42,
-                );
-            }
+            this.seatChips.push(chip);
         });
     }
 
-    private buildActions(parent: Node, width: number): void {
-        const dock = UIFactory.createBottomDock(parent, width, 136, -548);
-        dock.name = 'Actions';
+    private buildActions(parent: Node, width: number, height: number): void {
+        const dock = UIFactory.createActionDock(parent, width, -height / 2 + 56);
+        const gap = GameTheme.touch.gap;
+        const btnW = 112;
+        const btnH = 52;
+        const startX = -((btnW + gap) * 1.5);
 
-        const bar = UIFactory.createGlassPanel(dock, width - 48, 104, GameTheme.radius.xl, 4);
-        bar.name = 'ActionBar';
+        this.passBtn = UIFactory.createGameButton(dock, '不出', btnW, btnH, 'secondary', () => this.onPass(), 0);
+        this.passBtn.setPosition(startX, 0, 0);
 
-        UIFactory.createSecondaryButton(bar, '不出', 116, 66, () => this.onPass(), 0).setPosition(-228, 0, 0);
-        this.passBtn = bar.getChildByName('Btn_不出') ?? null;
+        this.hintBtn = UIFactory.createGameButton(dock, '提示', btnW, btnH, 'secondary', () => this.onHint(), 0);
+        this.hintBtn.setPosition(startX + btnW + gap, 0, 0);
 
-        UIFactory.createSecondaryButton(bar, '提示', 116, 66, () => this.onHint(), 0).setPosition(-88, 0, 0);
-        this.hintBtn = bar.getChildByName('Btn_提示') ?? null;
+        this.cheBtn = UIFactory.createGameButton(dock, '扯', 96, btnH, 'danger', () => this.onChe(), 0);
+        this.cheBtn.setPosition(startX + (btnW + gap) * 2 + 8, 0, 0);
 
-        this.cheBtn = UIFactory.createButton(
-            bar,
-            '扯',
-            98,
-            66,
-            GameTheme.colors.che,
-            GameTheme.colors.gold,
-            () => this.onChe(),
-            0,
-        );
-        this.cheBtn.setPosition(52, 0, 0);
-
-        UIFactory.createPrimaryButton(bar, '出牌', 168, 72, () => this.onPlay(), 0).setPosition(212, 0, 0);
-        this.playBtn = bar.getChildByName('BtnPrimary_出牌') ?? null;
+        this.playBtn = UIFactory.createGameButton(dock, '出牌', 148, 56, 'primary', () => this.onPlay(), 0);
+        this.playBtn.setPosition(startX + (btnW + gap) * 3 + 24, 0, 0);
     }
 
     private onToggleCard(id: string): void {
@@ -318,8 +217,8 @@ export class TableScene extends Component {
             this.selectedIds.clear();
             this.refreshAll();
             this.runAiUntilHuman();
-        } else if (this.msgLabel) {
-            this.msgLabel.string = '牌型不合法或压不过上家';
+        } else {
+            this.showStatus('牌型不合法或压不过上家');
             if (this.playBtn) {
                 UIInteract.shake(this.playBtn);
             }
@@ -345,7 +244,6 @@ export class TableScene extends Component {
         }
     }
 
-    /** 你出牌后连续推进电脑回合（仍受 AI 间隔限制，在 update 里执行） */
     private runAiUntilHuman(): void {
         this.aiTimer = GameContext.aiThinkSeconds;
     }
@@ -367,9 +265,16 @@ export class TableScene extends Component {
         return this.session.human.hand.filter((c) => this.selectedIds.has(c.id));
     }
 
+    private showStatus(text: string): void {
+        if (!this.statusToast) {
+            return;
+        }
+        UIInteract.showToast(this.statusToast.root, this.statusToast.label, text);
+    }
+
     private refreshAll(): void {
-        if (this.msgLabel) {
-            this.msgLabel.string = this.session.message;
+        if (this.statusToast) {
+            this.statusToast.label.string = this.session.message;
         }
         if (this.cheBtn) {
             this.cheBtn.active = this.session.canHumanChe();
@@ -380,10 +285,9 @@ export class TableScene extends Component {
         this.rebuildSeats();
     }
 
-    /** 首帧分步刷新，减轻一次性创建大量 Sprite 的压力 */
     private refreshAllStaggered(): void {
-        if (this.msgLabel) {
-            this.msgLabel.string = this.session.message;
+        if (this.statusToast) {
+            this.statusToast.label.string = this.session.message;
         }
         if (this.cheBtn) {
             this.cheBtn.active = this.session.canHumanChe();
@@ -399,6 +303,7 @@ export class TableScene extends Component {
             return;
         }
         this.seatRoot.removeAllChildren();
+        this.seatChips = [];
         const size = UIFactory.getVisibleSize();
         this.buildSeats(this.seatRoot, size.width);
     }
@@ -414,7 +319,9 @@ export class TableScene extends Component {
         canAct(this.hintBtn);
         canAct(this.playBtn);
         if (this.cheBtn) {
-            this.cheBtn.active = myTurn && this.session.canHumanChe();
+            const cheEnabled = myTurn && this.session.canHumanChe();
+            this.cheBtn.active = cheEnabled;
+            UIFactory.setButtonEnabled(this.cheBtn, cheEnabled);
         }
     }
 
@@ -425,27 +332,30 @@ export class TableScene extends Component {
         this.pileRoot.removeAllChildren();
         const play = this.session.lastPlay;
         if (!play) {
-            const hint = UIFactory.createNode('PileHint', 232, 56, this.pileRoot);
+            const hint = UIFactory.createNode('PileHint', 240, 48, this.pileRoot);
             UIFactory.drawRoundRect(
                 hint,
-                232,
-                56,
-                28,
-                GameTheme.colors.panelSoft,
-                GameTheme.colors.panelStroke,
-                1.5,
+                240,
+                48,
+                24,
+                GameTheme.surface.overlay,
+                GameTheme.surface.hairline,
+                1,
             );
-            UIFactory.createLabel(hint, '等待首家出牌', 22, GameTheme.colors.textSecondary);
+            UIFactory.createLabel(hint, '等待首家出牌', GameTheme.typography.body, GameTheme.onSurface.secondary);
             return;
         }
-        const gap = 42;
+        const gap = 44;
         const startX = -((play.cards.length - 1) * gap) / 2;
+        const cardNodes: Node[] = [];
         play.cards.forEach((c, i) => {
             const viewComp = CardView.create(this.pileRoot!, c, true);
-            viewComp.node.setScale(0.78, 0.78, 1);
+            viewComp.node.setScale(0.8, 0.8, 1);
             viewComp.node.setPosition(startX + i * gap, 0, 0);
-            UIInteract.popIn(viewComp.node, i * 0.04);
+            cardNodes.push(viewComp.node);
         });
+        UIInteract.staggerPopIn(cardNodes, 0);
+
         const desc = play.cheLocked
             ? '扯 · 仅炸弹可压'
             : play.bombLevel
@@ -453,7 +363,10 @@ export class TableScene extends Component {
               : play.normalType === 'pair'
                 ? '对子'
                 : '单牌';
-        UIFactory.createLabel(this.pileRoot, desc, 20, GameTheme.colors.gold, -78, true);
+        const pill = UIFactory.createNode('TypePill', 120, 32, this.pileRoot);
+        pill.setPosition(0, -82, 0);
+        UIFactory.drawRoundRect(pill, 120, 32, 16, GameTheme.brand.primaryDark, GameTheme.brand.gold, 1.5);
+        UIFactory.createLabel(pill, desc, GameTheme.typography.caption, GameTheme.brand.goldLight, 0, true);
     }
 
     private refreshHand(animateIn = false): void {
@@ -463,30 +376,31 @@ export class TableScene extends Component {
         this.handRoot.removeAllChildren();
         const hand = this.session.human.hand;
         const n = hand.length;
-        const gap = Math.min(54, 620 / Math.max(n, 1));
-        const maxFan = Math.min(42, n * 3.2);
+        const gap = Math.min(56, 640 / Math.max(n, 1));
+        const maxFan = Math.min(40, n * 3);
         const startX = -((n - 1) * gap) / 2;
         const mid = n > 1 ? (n - 1) / 2 : 1;
+        const cardNodes: Node[] = [];
 
         hand.forEach((card, i) => {
             const viewComp = CardView.create(this.handRoot!, card, true, (id) => this.onToggleCard(id));
             const selected = this.selectedIds.has(card.id);
-            const baseY = 0;
             const offset = i - mid;
             const fanAngle = n > 1 ? (offset / mid) * maxFan * 0.5 : 0;
-            const fanY = Math.abs(offset) * 2.5;
+            const fanY = Math.abs(offset) * 2.2;
             const x = startX + i * gap;
-            const restY = baseY - fanY;
+            const restY = -fanY;
 
             viewComp.setBaseY(restY);
             viewComp.node.setPosition(x, restY, 0);
             viewComp.node.setRotationFromEuler(0, 0, fanAngle);
-            viewComp.node.setScale(0.94, 0.94, 1);
+            viewComp.node.setScale(0.96, 0.96, 1);
             viewComp.setSelected(selected);
-
-            if (animateIn) {
-                UIInteract.popIn(viewComp.node, i * 0.02, 0.9);
-            }
+            cardNodes.push(viewComp.node);
         });
+
+        if (animateIn) {
+            UIInteract.staggerPopIn(cardNodes, 0.04);
+        }
     }
 }

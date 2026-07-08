@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>渠县朋友 · UI 样式预览</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+      background: #060a12;
+      color: #e2e8f0;
+      min-height: 100vh;
+      padding: 24px;
+    }
+    header {
+      max-width: 1200px;
+      margin: 0 auto 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    h1 { font-size: 22px; font-weight: 700; color: #fffaf2; }
+    p { font-size: 13px; color: #94a3b8; margin-top: 4px; }
+    .tabs {
+      display: flex;
+      gap: 8px;
+    }
+    .tabs button {
+      border: 1px solid rgba(255,255,255,.12);
+      background: rgba(22,32,52,.8);
+      color: #d2dce8;
+      padding: 8px 16px;
+      border-radius: 999px;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    .tabs button.active {
+      background: #eab46a;
+      color: #0f172a;
+      border-color: #eab46a;
+      font-weight: 700;
+    }
+    main {
+      max-width: 1200px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 28px;
+      align-items: flex-start;
+      justify-content: center;
+    }
+    .phone {
+      background: #111827;
+      border-radius: 28px;
+      padding: 12px;
+      box-shadow: 0 24px 60px rgba(0,0,0,.55), inset 0 0 0 1px rgba(255,255,255,.06);
+    }
+    .phone-label {
+      text-align: center;
+      font-size: 12px;
+      color: #94a3b8;
+      margin-bottom: 8px;
+      letter-spacing: .08em;
+    }
+    canvas {
+      display: block;
+      border-radius: 18px;
+      width: 360px;
+      height: 640px;
+    }
+    aside {
+      flex: 1;
+      min-width: 280px;
+      max-width: 420px;
+      background: rgba(22,32,52,.75);
+      border: 1px solid rgba(255,255,255,.08);
+      border-radius: 16px;
+      padding: 18px;
+    }
+    aside h2 { font-size: 15px; color: #eab46a; margin-bottom: 12px; }
+    .swatch-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+    .swatch {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      color: #94a3b8;
+    }
+    .swatch i {
+      width: 20px;
+      height: 20px;
+      border-radius: 6px;
+      flex-shrink: 0;
+      border: 1px solid rgba(255,255,255,.1);
+    }
+    .note {
+      margin-top: 14px;
+      font-size: 12px;
+      line-height: 1.6;
+      color: #94a3b8;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>渠县朋友 · 现代棋牌 UI</h1>
+      <p>Canvas 预览 · 设计稿 720×1280 · 对齐 GameTheme token</p>
+    </div>
+    <div class="tabs">
+      <button class="active" data-view="lobby">大厅</button>
+      <button data-view="table">牌桌</button>
+      <button data-view="both">双屏</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="lobby-wrap" class="phone-wrap">
+      <div class="phone-label">LOBBY</div>
+      <div class="phone"><canvas id="lobby" width="720" height="1280"></canvas></div>
+    </div>
+    <div id="table-wrap" class="phone-wrap" style="display:none">
+      <div class="phone-label">TABLE</div>
+      <div class="phone"><canvas id="table" width="720" height="1280"></canvas></div>
+    </div>
+    <aside>
+      <h2>设计 Token</h2>
+      <div class="swatch-grid" id="swatches"></div>
+      <p class="note">
+        影院深底 <code>#0F172A</code>、绒毡绿 <code>#15803D</code>、金色 CTA <code>#EAB46A</code>。
+        玻璃态用半透明叠层 + 顶部高光模拟；按钮最小触控 48dp。
+      </p>
+    </aside>
+  </main>
+
+  <script>
+    const T = {
+      surface: { base: '#0f172a', elevated: 'rgba(22,32,52,.95)', overlay: 'rgba(10,14,24,.89)', hairline: 'rgba(255,255,255,.08)' },
+      on: { primary: '#fffaf2', secondary: '#d2dce8', muted: '#94a3b8', inverse: '#0f172a' },
+      brand: { primary: '#d97706', gold: '#eab46a', goldLight: '#fff4d6', goldDark: '#926824', danger: '#dc2626', che: '#b93a30' },
+      table: { felt: '#15803d', feltDark: '#0e4e30', wood: '#5c3a20', woodHi: '#8a5c34', rail: '#76522c', well: 'rgba(8,48,32,.7)', line: 'rgba(255,248,220,.13)' },
+      card: { face: '#fcf8f0', stroke: '#bcac94', back: '#122a48', backHi: '#244876', red: '#c63038', black: '#1c2026', glow: 'rgba(255,214,108,.35)' },
+      r: { sm: 10, md: 16, lg: 22, xl: 28 },
+    };
+
+    const swatches = [
+      ['深底 surface', T.surface.base],
+      ['绒毡 felt', T.table.felt],
+      ['金色 CTA', T.brand.gold],
+      ['主色 primary', T.brand.primary],
+      ['危险 danger', T.brand.danger],
+      ['前景 primary', T.on.primary],
+      ['木框 wood', T.table.wood],
+      ['牌面 face', T.card.face],
+    ];
+    document.getElementById('swatches').innerHTML = swatches.map(([n,c]) =>
+      `<div class="swatch"><i style="background:${c}"></i><span>${n}</span></div>`
+    ).join('');
+
+    function rr(ctx, x, y, w, h, r) {
+      const rad = Math.min(r, w/2, h/2);
+      ctx.beginPath();
+      ctx.moveTo(x + rad, y);
+      ctx.arcTo(x + w, y, x + w, y + h, rad);
+      ctx.arcTo(x + w, y + h, x, y + h, rad);
+      ctx.arcTo(x, y + h, x, y, rad);
+      ctx.arcTo(x, y, x + w, y, rad);
+      ctx.closePath();
+    }
+
+    function drawCinematicBg(ctx, W, H) {
+      ctx.fillStyle = T.surface.base;
+      ctx.fillRect(0, 0, W, H);
+      const g = ctx.createLinearGradient(0, 0, 0, H * .55);
+      g.addColorStop(0, '#0f172a');
+      g.addColorStop(1, 'rgba(15,23,42,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H * .55);
+      const blobs = [
+        [W * .18, H * .18, W * .32, 'rgba(21,128,61,.14)'],
+        [W * .78, H * .12, W * .24, 'rgba(217,119,6,.12)'],
+        [W * .5, H * .42, W * .38, 'rgba(255,255,255,.04)'],
+      ];
+      blobs.forEach(([x,y,r,c]) => {
+        const rad = ctx.createRadialGradient(x,y,0,x,y,r);
+        rad.addColorStop(0, c);
+        rad.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = rad;
+        ctx.beginPath();
+        ctx.arc(x,y,r,0,Math.PI*2);
+        ctx.fill();
+      });
+      const vig = ctx.createLinearGradient(0, H*.75, 0, H);
+      vig.addColorStop(0, 'rgba(0,0,0,0)');
+      vig.addColorStop(1, 'rgba(0,0,0,.45)');
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, H*.75, W, H*.25);
+    }
+
+    function drawSurface(ctx, x, y, w, h, elevated=false) {
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,.45)';
+      ctx.shadowBlur = 18;
+      ctx.shadowOffsetY = 8;
+      rr(ctx, x, y, w, h, T.r.lg);
+      ctx.fillStyle = elevated ? T.surface.elevated : T.surface.overlay;
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+      ctx.strokeStyle = T.surface.hairline;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      rr(ctx, x + 8, y + 10, w - 16, 22, 8);
+      ctx.fillStyle = 'rgba(255,255,255,.06)';
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawBtn(ctx, x, y, w, h, text, variant='primary') {
+      const styles = {
+        primary: { fill: T.brand.gold, stroke: T.brand.goldDark, text: T.on.inverse },
+        secondary: { fill: T.surface.elevated, stroke: T.surface.hairline, text: T.on.primary },
+        danger: { fill: T.brand.danger, stroke: T.brand.che, text: T.on.primary },
+      }[variant];
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,.35)';
+      ctx.shadowBlur = 10;
+      ctx.shadowOffsetY = 4;
+      rr(ctx, x, y, w, h, T.r.md);
+      ctx.fillStyle = styles.fill;
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+      ctx.strokeStyle = styles.stroke;
+      ctx.lineWidth = variant === 'secondary' ? 1 : 2;
+      ctx.stroke();
+      ctx.fillStyle = styles.text;
+      ctx.font = `700 ${Math.round(h * .32)}px Microsoft YaHei`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, x + w/2, y + h/2 + 1);
+      ctx.restore();
+    }
+
+    function drawAvatar(ctx, cx, cy, r, letter, self=false) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI*2);
+      ctx.fillStyle = self ? T.brand.primary : T.surface.elevated;
+      ctx.fill();
+      ctx.strokeStyle = self ? T.brand.gold : T.surface.hairline;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = T.on.primary;
+      ctx.font = `700 ${r}px Microsoft YaHei`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(letter, cx, cy);
+    }
+
+    function drawSeatChip(ctx, x, y, name, count, active=false, self=false) {
+      if (active) {
+        ctx.beginPath();
+        ctx.arc(x, y - 6, 42, 0, Math.PI*2);
+        ctx.strokeStyle = T.brand.gold;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      }
+      drawAvatar(ctx, x, y - 6, 28, name[0], self);
+      ctx.fillStyle = T.on.secondary;
+      ctx.font = '13px Microsoft YaHei';
+      ctx.textAlign = 'center';
+      ctx.fillText(name, x, y + 34);
+      ctx.fillStyle = T.brand.gold;
+      ctx.font = '14px Microsoft YaHei';
+      ctx.fillText(count, x, y + 52);
+    }
+
+    function drawWoodTable(ctx, cx, cy, w, h) {
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,.5)';
+      ctx.shadowBlur = 24;
+      ctx.shadowOffsetY = 12;
+      rr(ctx, cx - w/2 - 18, cy - h/2 - 18, w + 36, h + 36, 28);
+      ctx.fillStyle = T.table.wood;
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+      ctx.strokeStyle = T.table.rail;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      rr(ctx, cx - w/2 + 4, cy - h/2 - 6, w - 8, 12, 6);
+      ctx.fillStyle = T.table.woodHi;
+      ctx.fill();
+
+      rr(ctx, cx - w/2, cy - h/2, w, h, h * .42);
+      const fg = ctx.createLinearGradient(cx, cy - h/2, cx, cy + h/2);
+      fg.addColorStop(0, '#1fa052');
+      fg.addColorStop(.5, T.table.felt);
+      fg.addColorStop(1, T.table.feltDark);
+      ctx.fillStyle = fg;
+      ctx.fill();
+
+      rr(ctx, cx - w/2 + 12, cy - h/2 + 12, w - 24, h - 24, h * .38);
+      ctx.strokeStyle = 'rgba(255,248,220,.08)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.ellipse(cx, cy - 8, w * .2, h * .1, 0, 0, Math.PI * 2);
+      ctx.strokeStyle = T.table.line;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      const pw = w * .56, ph = 72;
+      rr(ctx, cx - pw/2, cy + 18, pw, ph, 16);
+      ctx.fillStyle = T.table.well;
+      ctx.fill();
+      ctx.strokeStyle = T.table.line;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawCard(ctx, x, y, w, h, data, selected=false) {
+      if (selected) {
+        rr(ctx, x - 6, y - 6, w + 12, h + 12, 16);
+        ctx.fillStyle = T.card.glow;
+        ctx.fill();
+        ctx.strokeStyle = T.brand.gold;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,.35)';
+      ctx.shadowBlur = 12;
+      ctx.shadowOffsetY = 6;
+      rr(ctx, x, y, w, h, 15);
+      ctx.fillStyle = T.card.face;
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+      ctx.strokeStyle = T.card.stroke;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      rr(ctx, x + 6, y + 6, w - 12, 16, 8);
+      ctx.fillStyle = 'rgba(255,255,255,.35)';
+      ctx.fill();
+
+      const color = data.red ? T.card.red : T.card.black;
+      ctx.fillStyle = color;
+      ctx.font = `700 ${data.rank === '10' ? 24 : 30}px Microsoft YaHei`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText(data.rank, x + 12, y + 12);
+      ctx.font = '22px Microsoft YaHei';
+      ctx.fillText(data.suit, x + 12, y + 44);
+      ctx.font = '52px Microsoft YaHei';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.globalAlpha = .85;
+      ctx.fillText(data.suit, x + w/2, y + h/2 + 4);
+      ctx.restore();
+    }
+
+    function drawCardBack(ctx, x, y, w, h) {
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,.35)';
+      ctx.shadowBlur = 12;
+      ctx.shadowOffsetY = 6;
+      rr(ctx, x, y, w, h, 15);
+      const g = ctx.createLinearGradient(x, y, x, y + h);
+      g.addColorStop(0, T.card.backHi);
+      g.addColorStop(1, T.card.back);
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+      ctx.strokeStyle = T.brand.goldDark;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(x + w/2, y + h/2, 24, 0, Math.PI*2);
+      ctx.fillStyle = T.brand.goldDark;
+      ctx.fill();
+      ctx.strokeStyle = T.brand.gold;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = T.brand.goldLight;
+      ctx.font = '700 22px Microsoft YaHei';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('友', x + w/2, y + h/2);
+      ctx.restore();
+    }
+
+    function drawBottomNav(ctx, W, H, active=0) {
+      const h = 72, y = H - h;
+      ctx.fillStyle = 'rgba(15,23,42,.92)';
+      ctx.fillRect(0, y, W, h);
+      ctx.strokeStyle = T.surface.hairline;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(W, y);
+      ctx.stroke();
+      const labels = ['大厅', '战绩', '设置'];
+      const step = W / 3;
+      labels.forEach((lb, i) => {
+        const cx = step * (i + .5);
+        rr(ctx, cx - 16, y + 14, 32, 24, 6);
+        ctx.fillStyle = i === active ? T.brand.gold : T.surface.elevated;
+        ctx.fill();
+        ctx.fillStyle = i === active ? T.brand.gold : T.on.muted;
+        ctx.font = `${i === active ? 700 : 400} 13px Microsoft YaHei`;
+        ctx.textAlign = 'center';
+        ctx.fillText(lb, cx, y + 52);
+        if (i === active) {
+          rr(ctx, cx - 14, y + 62, 28, 4, 2);
+          ctx.fillStyle = T.brand.gold;
+          ctx.fill();
+        }
+      });
+    }
+
+    function drawLobby(canvas) {
+      const ctx = canvas.getContext('2d');
+      const W = canvas.width, H = canvas.height;
+      drawCinematicBg(ctx, W, H);
+
+      // top bar
+      const barY = 56, barH = 64, barX = 16, barW = W - 32;
+      ctx.fillStyle = 'rgba(15,23,42,.86)';
+      ctx.fillRect(barX, barY, barW, barH);
+      ctx.strokeStyle = T.surface.hairline;
+      ctx.beginPath(); ctx.moveTo(barX, barY + barH); ctx.lineTo(barX + barW, barY + barH); ctx.stroke();
+      drawAvatar(ctx, barX + 36, barY + barH/2, 20, '友', true);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = T.on.primary;
+      ctx.font = '700 20px Microsoft YaHei';
+      ctx.fillText('乡里玩家', barX + 68, barY + 24);
+      ctx.fillStyle = T.on.muted;
+      ctx.font = '13px Microsoft YaHei';
+      ctx.fillText('欢迎回来', barX + 68, barY + 46);
+      rr(ctx, barX + barW - 132, barY + 14, 120, 36, 18);
+      ctx.fillStyle = T.surface.elevated;
+      ctx.fill();
+      ctx.strokeStyle = T.brand.gold;
+      ctx.stroke();
+      ctx.fillStyle = T.brand.gold;
+      ctx.font = '700 14px Microsoft YaHei';
+      ctx.textAlign = 'center';
+      ctx.fillText('金币 8,888', barX + barW - 72, barY + 33);
+
+      // hero
+      const heroY = 168;
+      rr(ctx, W/2 - 78, heroY, 156, 34, 17);
+      ctx.fillStyle = 'rgba(0,0,0,.45)';
+      ctx.fill();
+      ctx.fillStyle = T.brand.goldLight;
+      ctx.font = '13px Microsoft YaHei';
+      ctx.textAlign = 'center';
+      ctx.fillText('渠县本土扑克', W/2, heroY + 22);
+      ctx.fillStyle = T.brand.goldLight;
+      ctx.font = '700 32px Microsoft YaHei';
+      ctx.fillText('渠县朋友', W/2, heroY + 72);
+      ctx.fillStyle = T.on.secondary;
+      ctx.font = '16px Microsoft YaHei';
+      ctx.fillText('乡里同桌 · 一局见友情', W/2, heroY + 108);
+      drawSurface(ctx, 72, heroY + 132, W - 144, 52);
+      ctx.fillStyle = T.on.muted;
+      ctx.font = '13px Microsoft YaHei';
+      ctx.textAlign = 'center';
+      ctx.fillText('四人局 · 每人 13 张 · 无大小王', W/2, heroY + 162);
+
+      // featured card
+      const cardY = 420, cardW = W - 48, cardH = 200;
+      drawSurface(ctx, 24, cardY, cardW, cardH, true);
+      rr(ctx, 56, cardY + 52, 72, 72, T.r.md);
+      ctx.fillStyle = T.brand.gold;
+      ctx.fill();
+      ctx.strokeStyle = T.brand.goldDark;
+      ctx.stroke();
+      ctx.fillStyle = T.on.inverse;
+      ctx.font = '700 28px Microsoft YaHei';
+      ctx.textAlign = 'center';
+      ctx.fillText('AI', 92, cardY + 94);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = T.on.primary;
+      ctx.font = '700 16px Microsoft YaHei';
+      ctx.fillText('人机场', 148, cardY + 72);
+      ctx.fillStyle = T.on.muted;
+      ctx.font = '13px Microsoft YaHei';
+      ctx.fillText('你和 3 台电脑同桌，节奏稳定、适合练手', 148, cardY + 98);
+      rr(ctx, 148, cardY + 28, 88, 30, 15);
+      ctx.fillStyle = T.brand.primary;
+      ctx.fill();
+      ctx.fillStyle = T.on.primary;
+      ctx.font = '700 12px Microsoft YaHei';
+      ctx.textAlign = 'center';
+      ctx.fillText('推荐', 192, cardY + 47);
+      drawBtn(ctx, 24, cardY + cardH - 68, cardW, 52, '进入人机场', 'primary');
+
+      // room list
+      drawSurface(ctx, 20, 650, W - 40, 260);
+      ctx.fillStyle = T.brand.gold;
+      ctx.font = '700 20px Microsoft YaHei';
+      ctx.textAlign = 'left';
+      ctx.fillText('更多场次', 40, 690);
+      [['同乡场', '经典朋友 · 低倍场', '休闲'], ['朋友场', '熟人组局 · 自定规则', '组局']].forEach((r, i) => {
+        const ry = 720 + i * 100;
+        drawSurface(ctx, 44, ry, W - 88, 88);
+        rr(ctx, 68, ry + 20, 52, 52, 26);
+        ctx.fillStyle = T.brand.primary;
+        ctx.fill();
+        ctx.fillStyle = T.on.primary;
+        ctx.font = '700 22px Microsoft YaHei';
+        ctx.textAlign = 'center';
+        ctx.fillText(r[0][0], 94, ry + 52);
+        ctx.textAlign = 'left';
+        ctx.font = '700 16px Microsoft YaHei';
+        ctx.fillText(r[0], 136, ry + 38);
+        ctx.fillStyle = T.on.muted;
+        ctx.font = '13px Microsoft YaHei';
+        ctx.fillText(r[1], 136, ry + 62);
+        rr(ctx, W - 130, ry + 30, 72, 28, 14);
+        ctx.fillStyle = T.surface.elevated;
+        ctx.fill();
+        ctx.fillStyle = T.on.secondary;
+        ctx.font = '12px Microsoft YaHei';
+        ctx.textAlign = 'center';
+        ctx.fillText(r[2], W - 94, ry + 48);
+        ctx.beginPath();
+        ctx.moveTo(W - 72, ry + 38);
+        ctx.lineTo(W - 58, ry + 48);
+        ctx.lineTo(W - 72, ry + 58);
+        ctx.fillStyle = T.on.muted;
+        ctx.fill();
+      });
+
+      drawBottomNav(ctx, W, H, 0);
+    }
+
+    function drawTable(canvas) {
+      const ctx = canvas.getContext('2d');
+      const W = canvas.width, H = canvas.height;
+      drawCinematicBg(ctx, W, H);
+
+      // header
+      ctx.fillStyle = 'rgba(15,23,42,.86)';
+      ctx.fillRect(0, 56, W, 64);
+      drawBtn(ctx, 20, 64, 96, 48, '返回', 'secondary');
+      rr(ctx, W/2 - 200, 72, 400, 40, 20);
+      ctx.fillStyle = 'rgba(15,23,42,.82)';
+      ctx.fill();
+      ctx.strokeStyle = T.surface.hairline;
+      ctx.stroke();
+      ctx.fillStyle = T.on.secondary;
+      ctx.font = '14px Microsoft YaHei';
+      ctx.textAlign = 'center';
+      ctx.fillText('轮到你出牌 · 可压上家或首家出', W/2, 96);
+
+      drawWoodTable(ctx, W/2, 430, W * .82, 460);
+
+      drawSeatChip(ctx, W/2, 250, '电脑甲', '电脑 · 13 张', true, false);
+      drawSeatChip(ctx, W * .82, 400, '电脑乙', '电脑 · 11 张', false, false);
+      drawSeatChip(ctx, W * .18, 400, '电脑丙', '电脑 · 9 张', false, false);
+      drawSeatChip(ctx, W/2, 620, '我', '玩家 · 13 张', false, true);
+
+      // pile
+      const pile = [{rank:'K',suit:'♠',red:false},{rank:'K',suit:'♥',red:true}];
+      pile.forEach((c, i) => drawCard(ctx, W/2 - 50 + i * 44, 410, 56, 78, c));
+
+      rr(ctx, W/2 - 60, 500, 120, 32, 16);
+      ctx.fillStyle = T.brand.primary;
+      ctx.globalAlpha = .85;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = T.brand.goldLight;
+      ctx.font = '700 13px Microsoft YaHei';
+      ctx.textAlign = 'center';
+      ctx.fillText('对子', W/2, 520);
+
+      // hand fan
+      const hand = [
+        {rank:'3',suit:'♠',red:false},{rank:'5',suit:'♥',red:true},{rank:'7',suit:'♣',red:false},
+        {rank:'9',suit:'♦',red:true},{rank:'J',suit:'♠',red:false},{rank:'Q',suit:'♥',red:true,sel:true},
+        {rank:'A',suit:'♣',red:false},{rank:'2',suit:'♦',red:true},
+      ];
+      const cw = 70, ch = 98, gap = 54, startX = W/2 - ((hand.length-1)*gap)/2 - cw/2;
+      hand.forEach((c, i) => {
+        const off = i - (hand.length-1)/2;
+        const x = startX + i * gap;
+        const y = H - 210 + Math.abs(off) * 3 - (c.sel ? 28 : 0);
+        ctx.save();
+        ctx.translate(x + cw/2, y + ch);
+        ctx.rotate(off * .04);
+        ctx.translate(-cw/2, -ch);
+        if (c.sel) drawCard(ctx, 0, 0, cw, ch, c, true);
+        else drawCard(ctx, 0, 0, cw, ch, c, false);
+        ctx.restore();
+      });
+
+      // action dock
+      const dockY = H - 88;
+      ctx.fillStyle = 'rgba(15,23,42,.93)';
+      ctx.fillRect(0, dockY, W, 88);
+      ctx.strokeStyle = T.surface.hairline;
+      ctx.beginPath(); ctx.moveTo(0, dockY); ctx.lineTo(W, dockY); ctx.stroke();
+      const bw = 112, bh = 52, g = 8;
+      const sx = W/2 - ((bw+g)*1.5 + 24);
+      drawBtn(ctx, sx, dockY + 18, bw, bh, '不出', 'secondary');
+      drawBtn(ctx, sx + bw + g, dockY + 18, bw, bh, '提示', 'secondary');
+      drawBtn(ctx, sx + (bw+g)*2 + 8, dockY + 18, 96, bh, '扯', 'danger');
+      drawBtn(ctx, sx + (bw+g)*3 + 24, dockY + 16, 148, 56, '出牌', 'primary');
+    }
+
+    drawLobby(document.getElementById('lobby'));
+    drawTable(document.getElementById('table'));
+
+    document.querySelectorAll('.tabs button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tabs button').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const v = btn.dataset.view;
+        const lw = document.getElementById('lobby-wrap');
+        const tw = document.getElementById('table-wrap');
+        lw.style.display = v === 'table' ? 'none' : 'block';
+        tw.style.display = v === 'lobby' ? 'none' : 'block';
+      });
+    });
+  </script>
+</body>
+</html>

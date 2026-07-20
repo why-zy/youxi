@@ -1,18 +1,9 @@
 import { _decorator, Color, Component, Label, Node } from 'cc';
 import { GameRouter } from '../GameRouter';
 import { GameTheme } from '../GameTheme';
-import { UIInteract } from '../UIInteract';
 import { UIFactory } from '../UIFactory';
 
 const { ccclass } = _decorator;
-
-interface RoomInfo {
-    name: string;
-    desc: string;
-    tag: string;
-    accent: Color;
-    accentStroke: Color;
-}
 
 @ccclass('LobbyScene')
 export class LobbyScene extends Component {
@@ -43,238 +34,179 @@ export class LobbyScene extends Component {
         const root = UIFactory.createNode('LobbyRoot', size.width, size.height, this.node);
         UIFactory.stretchFull(root);
 
-        UIFactory.createRichBackground(root, size.width, size.height);
-        this.buildTopBar(root, size.width);
-        this.buildHero(root);
-        this.buildVsAiEntry(root, size.width);
-        this.buildRoomList(root, size.width);
-        this.buildBottomTabs(root, size.width);
+        UIFactory.createCinematicBackground(root, size.width, size.height);
+        this.buildTopBar(root, size.width, size.height);
+        this.buildHero(root, size.height);
+        this.buildVsAiEntry(root, size.width, size.height);
+        this.buildRoomList(root, size.width, size.height);
+        this.buildBottomNav(root, size.width, size.height);
         UIFactory.applyLayer(root);
+
+        const cards: Node[] = [];
         const vsAi = root.getChildByName('VsAiCard');
         if (vsAi) {
-            UIInteract.popIn(vsAi, 0.12, 0.92);
+            cards.push(vsAi);
         }
+        const roomPanel = root.getChildByName('RoomPanel');
+        roomPanel?.children.forEach((c) => {
+            if (c.name.startsWith('Room_')) {
+                cards.push(c);
+            }
+        });
+        UIFactory.staggerPopIn(cards, 0.08);
     }
 
-    private buildTopBar(parent: Node, width: number): void {
-        const barW = width - 48;
-        const bar = UIFactory.createGlassPanel(parent, barW, 96, GameTheme.radius.lg, 564);
-        bar.name = 'TopBar';
+    private buildTopBar(parent: Node, width: number, height: number): void {
+        const bar = UIFactory.createTopBar(parent, width - GameTheme.spacing.md * 2, height / 2 - 56);
+        UIFactory.createAvatarChip(bar, '友', -width / 2 + 56, 0);
 
-        const avatar = UIFactory.createNode('Avatar', 72, 72, bar);
-        avatar.setPosition(-barW * 0.36, 0, 0);
-        UIFactory.drawRoundRect(avatar, 72, 72, 36, GameTheme.colors.felt, GameTheme.colors.gold, 2.5);
-        const ring = UIFactory.createNode('Ring', 84, 84, avatar);
-        UIFactory.drawRoundRect(ring, 84, 84, 42, new Color(0, 0, 0, 0), GameTheme.colors.goldLight, 2);
-        UIFactory.createLabel(avatar, '友', 32, GameTheme.colors.goldLight, 0, true);
-
-        const nick = UIFactory.createNode('Nick', 220, 44, bar);
-        nick.setPosition(-barW * 0.14, 16, 0);
-        const nickLabel = nick.addComponent(Label);
-        nickLabel.string = '乡里玩家';
-        UIFactory.applyLabelStyle(nickLabel, 30, GameTheme.colors.textPrimary, true, Label.HorizontalAlign.LEFT);
-
-        const sub = UIFactory.createNode('Sub', 220, 32, bar);
-        sub.setPosition(-barW * 0.14, -18, 0);
-        const subLabel = sub.addComponent(Label);
-        subLabel.string = '欢迎回来';
-        UIFactory.applyLabelStyle(subLabel, 22, GameTheme.colors.textMuted, false, Label.HorizontalAlign.LEFT);
-
-        UIFactory.createPillBadge(
+        const nick = UIFactory.createLabel(
             bar,
-            '金币 8,888',
-            176,
-            46,
-            new Color(0, 0, 0, 90),
-            GameTheme.colors.gold,
-            barW * 0.28,
+            '乡里玩家',
+            GameTheme.typography.subtitle,
+            GameTheme.onSurface.primary,
             0,
+            true,
+            Label.HorizontalAlign.LEFT,
+            180,
         );
+        nick.node.setPosition(-width / 2 + 130, 8, 0);
+
+        const sub = UIFactory.createLabel(
+            bar,
+            '欢迎回来',
+            GameTheme.typography.caption,
+            GameTheme.onSurface.muted,
+            0,
+            false,
+            Label.HorizontalAlign.LEFT,
+            180,
+        );
+        sub.node.setPosition(-width / 2 + 130, -14, 0);
+
+        UIFactory.createCoinCapsule(bar, '8,888', width / 2 - 100, 0);
     }
 
-    private buildHero(parent: Node): void {
-        const hero = UIFactory.createNode('Hero', 620, 252, parent);
-        hero.setPosition(0, 398, 0);
+    private buildHero(parent: Node, height: number): void {
+        const heroY = height * 0.5 - 220;
+        const hero = UIFactory.createNode('Hero', 620, 200, parent);
+        hero.setPosition(0, heroY, 0);
 
         UIFactory.createPillBadge(
             hero,
             '渠县本土扑克',
             156,
-            36,
-            new Color(0, 0, 0, 82),
-            GameTheme.colors.goldLight,
+            34,
+            new Color(0, 0, 0, 90),
+            GameTheme.brand.goldLight,
             0,
-            112,
+            72,
         );
 
-        const titleGlow = UIFactory.createNode('TitleGlow', 500, 80, hero);
-        titleGlow.setPosition(0, 58, 0);
-        UIFactory.drawDropShadow(titleGlow, 500, 80, 40, -3, 60);
-        UIFactory.drawRoundRect(titleGlow, 500, 80, 40, new Color(0, 0, 0, 70), GameTheme.colors.panelStrokeDim, 1);
+        UIFactory.createLabel(
+            hero,
+            GameTheme.appName,
+            GameTheme.typography.display,
+            GameTheme.brand.goldLight,
+            18,
+            true,
+        );
+        UIFactory.createLabel(hero, GameTheme.appSlogan, GameTheme.typography.body, GameTheme.onSurface.secondary, -28);
 
-        UIFactory.createLabel(hero, GameTheme.appName, 60, GameTheme.colors.goldLight, 58, true);
-        UIFactory.createLabel(hero, GameTheme.appSlogan, 24, GameTheme.colors.textSecondary, 6);
-
-        const ruleBar = UIFactory.createGlassPanel(hero, 576, 60, GameTheme.radius.md, -78, GameTheme.colors.panelSoft);
+        const ruleBar = UIFactory.createSurface(hero, 'RuleBar', 576, 52, -78);
         UIFactory.createLabel(
             ruleBar,
-            '渠县本土 · 四人局 · 每人13张 · 无大小王',
-            21,
-            GameTheme.colors.textMuted,
+            '四人局 · 每人 13 张 · 无大小王',
+            GameTheme.typography.caption,
+            GameTheme.onSurface.muted,
             0,
+            false,
+            Label.HorizontalAlign.CENTER,
+            540,
         );
     }
 
-    private buildVsAiEntry(parent: Node, width: number): void {
-        const cardW = width - 48;
-        const card = UIFactory.createFeaturedCard(parent, cardW, 232, 186);
+    private buildVsAiEntry(parent: Node, width: number, height: number): void {
+        const cardW = width - GameTheme.spacing.lg * 2;
+        const card = UIFactory.createModeCard(
+            parent,
+            '人机场',
+            '你和 3 台电脑同桌，节奏稳定、适合练手',
+            cardW,
+            200,
+            height * 0.5 - 420,
+            true,
+        );
         card.name = 'VsAiCard';
 
         UIFactory.createPillBadge(
             card,
-            '推荐模式',
-            118,
-            34,
-            GameTheme.colors.primary,
-            GameTheme.colors.textPrimary,
-            -cardW * 0.32,
-            82,
+            '推荐',
+            88,
+            30,
+            GameTheme.brand.primary,
+            GameTheme.onSurface.primary,
+            -cardW * 0.34,
+            72,
         );
 
-        UIFactory.createPillBadge(
-            card,
-            '本地练牌',
-            104,
-            34,
-            new Color(0, 0, 0, 86),
-            GameTheme.colors.goldLight,
-            cardW * 0.28,
-            82,
-        );
-
-        UIFactory.createLabel(card, '人机场', 44, GameTheme.colors.goldLight, 62, true);
-        UIFactory.createLabel(card, '你和 3 台电脑同桌，节奏稳定、适合练手', 23, GameTheme.colors.textSecondary, 18);
-        UIFactory.createLabel(card, '看电脑牌、AI 加速、轮到你等调试入口都保留', 20, GameTheme.colors.textMuted, -18);
-
-        UIFactory.createPrimaryButton(
+        UIFactory.createGameButton(
             card,
             '进入人机场',
-            320,
-            78,
+            cardW - 48,
+            52,
+            'primary',
             () => GameRouter.goTableVsAi(),
-            -82,
+            -72,
         );
     }
 
-    private buildRoomList(parent: Node, width: number): void {
-        const rooms: RoomInfo[] = [
-            {
-                name: '同乡场',
-                desc: '经典朋友 · 低倍场',
-                tag: '休闲',
-                accent: new Color(42, 98, 158, 255),
-                accentStroke: new Color(120, 180, 230, 255),
-            },
-            {
-                name: '朋友场',
-                desc: '熟人组局 · 自定规则',
-                tag: '组局',
-                accent: new Color(128, 78, 42, 255),
-                accentStroke: new Color(220, 170, 100, 255),
-            },
+    private buildRoomList(parent: Node, width: number, height: number): void {
+        const panel = UIFactory.createSurface(parent, 'RoomPanel', width - 40, 260, height * 0.5 - 640);
+        UIFactory.createLabel(panel, '更多场次', GameTheme.typography.subtitle, GameTheme.brand.gold, 100, true);
+
+        const rooms = [
+            { name: '同乡场', desc: '快速匹配 · 空位 AI 补齐', tag: '匹配', enter: () => GameRouter.goOnlineQuickMatch() },
+            { name: '朋友场', desc: '创建房间 · 熟人同桌', tag: '组局', enter: () => GameRouter.goOnlineCreateRoom() },
         ];
 
-        const panel = UIFactory.createGlassPanel(parent, width - 40, 288, GameTheme.radius.xl, -114, GameTheme.colors.panelSoft);
-        panel.name = 'RoomPanel';
-        UIFactory.createLabel(panel, '更多场次', 26, GameTheme.colors.goldLight, 112, true);
-        UIFactory.createLabel(panel, '保留当前稳态方案，入口弱化但仍清晰', 20, GameTheme.colors.textMuted, 82);
-
         rooms.forEach((room, index) => {
-            const itemW = width - 80;
-            const itemH = 96;
-            const item = UIFactory.createTappableRow(panel, itemW, itemH, () => GameRouter.goTableVsAi(), room.name);
-            item.setPosition(0, 24 - index * 106, 0);
-
-            UIFactory.drawRoundRect(
-                item,
-                itemW,
-                itemH,
-                GameTheme.radius.lg,
-                GameTheme.colors.panelLight,
-                GameTheme.colors.panelStrokeDim,
-                1.5,
+            const item = UIFactory.createModeCard(
+                panel,
+                room.name,
+                room.desc,
+                width - 88,
+                88,
+                36 - index * 100,
+                false,
+                room.enter,
             );
-
-            const stripe = UIFactory.createNode('Stripe', 8, itemH - 28, item);
-            stripe.setPosition(-itemW * 0.5 + 24, 0, 0);
-            UIFactory.drawRoundRect(stripe, 8, itemH - 28, 4, room.accentStroke, undefined);
-
-            const icon = UIFactory.createNode('Icon', 52, 52, item);
-            icon.setPosition(-itemW * 0.38, 0, 0);
-            UIFactory.drawRoundRect(icon, 52, 52, 26, room.accent, room.accentStroke, 2);
-            UIFactory.createLabel(icon, room.name.charAt(0), 26, GameTheme.colors.textPrimary, 0, true);
-
-            const title = UIFactory.createNode('Title', 220, 40, item);
-            title.setPosition(-itemW * 0.14, 14, 0);
-            const titleLabel = title.addComponent(Label);
-            titleLabel.string = room.name;
-            UIFactory.applyLabelStyle(titleLabel, 30, GameTheme.colors.textPrimary, true, Label.HorizontalAlign.LEFT);
-
-            const desc = UIFactory.createNode('Desc', 280, 32, item);
-            desc.setPosition(-itemW * 0.08, -18, 0);
-            const descLabel = desc.addComponent(Label);
-            descLabel.string = room.desc;
-            UIFactory.applyLabelStyle(descLabel, 20, GameTheme.colors.textSecondary, false, Label.HorizontalAlign.LEFT);
-
+            item.name = `Room_${index}`;
             UIFactory.createPillBadge(
                 item,
                 room.tag,
                 72,
-                30,
-                room.accent,
-                GameTheme.colors.textPrimary,
-                itemW * 0.22,
-                22,
+                28,
+                GameTheme.surface.elevated,
+                GameTheme.onSurface.secondary,
+                (width - 88) * 0.28,
+                20,
             );
-
-            const entry = UIFactory.createSecondaryButton(item, '进入', 118, 48, () => GameRouter.goTableVsAi(), 0);
-            entry.setPosition(itemW * 0.3, 0, 0);
-            UIInteract.popIn(item, index * 0.06, 0.94);
         });
     }
 
-    private buildBottomTabs(parent: Node, width: number): void {
-        const dock = UIFactory.createBottomDock(parent, width, 108, -576);
-        dock.name = 'Tabs';
-
-        const labels = ['大厅', '战绩', '设置'];
-        labels.forEach((text, i) => {
-            const tab = UIFactory.createNode(text, width / 3, 88, dock);
-            tab.setPosition((i - 1) * (width / 3), 6, 0);
-            const active = i === 0;
-            if (active) {
-                const activeBg = UIFactory.createNode('ActiveBg', width / 3 - 36, 56, tab);
-                UIFactory.drawRoundRect(
-                    activeBg,
-                    width / 3 - 36,
-                    56,
-                    28,
-                    GameTheme.colors.panelLight,
-                    GameTheme.colors.panelStroke,
-                    1.5,
-                );
-                const dot = UIFactory.createNode('Dot', 26, 4, tab);
-                dot.setPosition(0, 18, 0);
-                UIFactory.drawRoundRect(dot, 26, 4, 2, GameTheme.colors.gold, undefined);
-            }
-            UIFactory.createLabel(
-                tab,
-                text,
-                24,
-                active ? GameTheme.colors.gold : GameTheme.colors.textMuted,
-                -6,
-                active,
-            );
-        });
+    private buildBottomNav(parent: Node, width: number, height: number): void {
+        UIFactory.createBottomNav(
+            parent,
+            width,
+            -height / 2 + 48,
+            [
+                { id: 'lobby', label: '大厅' },
+                { id: 'records', label: '战绩' },
+                { id: 'settings', label: '设置' },
+            ],
+            'lobby',
+            () => undefined,
+        );
     }
 }

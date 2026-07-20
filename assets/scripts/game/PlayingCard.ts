@@ -1,10 +1,12 @@
-import type { CardRank, CardSuit } from '../components/CardView';
+import type { CardRank, CardSuit } from './QuXianPengYouRules';
 import {
     CARDS_PER_PLAYER,
     PLAYER_COUNT,
     RANK_ORDER,
     STANDARD_DECK_SIZE,
 } from './QuXianPengYouRules';
+
+export type { CardRank, CardSuit };
 
 export interface PlayingCard {
     id: string;

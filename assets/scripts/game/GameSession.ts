@@ -1,12 +1,19 @@
 import { GameContext } from './GameContext';
-import { CHE_RULE } from './QuXianPengYouRules';
+import {
+    CARDS_PER_PLAYER,
+    CHE_RULE,
+    compareRank,
+    OPENING_LEAD_SEAT,
+    PASS_LEAD_RULE,
+    PLAYER_COUNT,
+    SCORE_RULE,
+} from './QuXianPengYouRules';
 import { analyzePlay, type PlayHand } from './PlayPattern';
 import { buildCheDisplay, buildChePlay, canChe, validatePlay } from './PlayValidator';
-import { CARDS_PER_PLAYER, compareRank, PLAYER_COUNT } from './QuXianPengYouRules';
 import { dealHands, type PlayingCard } from './PlayingCard';
 import { pickAiPlay } from './SimpleAI';
 
-/** 人类玩家座位（0~3），默认「我」在下方座位 */
+/** 默认本机玩家座位（0~3）；联网局由服务端分配后写入 GameContext.mySeat */
 export const HUMAN_SEAT = 3;
 
 export type GamePhase = 'playing' | 'ended';
@@ -15,6 +22,15 @@ export interface PlayerState {
     name: string;
     hand: PlayingCard[];
     isHuman: boolean;
+    /** 终局名次 1~4；未出完为 0 */
+    finishPlace: number;
+    /** 本局得分 */
+    score: number;
+}
+
+export interface SettleResult {
+    winnerSeat: number;
+    rankings: { seat: number; name: string; place: number; score: number; cardsLeft: number }[];
 }
 
 export class GameSession {
@@ -28,17 +44,27 @@ export class GameSession {
     isFirstResponseOnTrick = false;
     message = '';
     winnerSeat = -1;
+    /** 已出完牌的座位顺序（先出完在前） */
+    finishOrder: number[] = [];
+    settle: SettleResult | null = null;
+    /** 本客户端控制的座位 */
+    localSeat = HUMAN_SEAT;
 
-    start(): void {
+    start(options?: { localSeat?: number; names?: string[]; humanSeats?: number[] }): void {
         const hands = dealHands(PLAYER_COUNT);
-        const vsAi = GameContext.isVsAi;
-        const names = vsAi
-            ? ['电脑·东', '电脑·南', '电脑·西', '我']
-            : ['东家', '南家', '西家', '我'];
+        const localSeat = options?.localSeat ?? HUMAN_SEAT;
+        this.localSeat = localSeat;
+        const humanSeats = new Set(options?.humanSeats ?? [localSeat]);
+        const vsAi = GameContext.isVsAi || humanSeats.size === 1;
+        const names =
+            options?.names ??
+            (vsAi ? ['电脑·东', '电脑·南', '电脑·西', '我'] : ['东家', '南家', '西家', '北家']);
         this.players = names.map((name, i) => ({
-            name,
+            name: humanSeats.has(i) && i === localSeat ? '我' : name,
             hand: hands[i],
-            isHuman: i === HUMAN_SEAT,
+            isHuman: humanSeats.has(i),
+            finishPlace: 0,
+            score: 0,
         }));
         for (const p of this.players) {
             p.hand.sort((a, b) => {
@@ -46,20 +72,22 @@ export class GameSession {
                 return dr !== 0 ? dr : a.suit.localeCompare(b.suit);
             });
         }
-        this.currentSeat = 0;
+        this.currentSeat = OPENING_LEAD_SEAT;
         this.lastPlay = null;
         this.lastPlaySeat = -1;
         this.passStreak = 0;
-        this.trickLeadSeat = 0;
+        this.trickLeadSeat = OPENING_LEAD_SEAT;
         this.isFirstResponseOnTrick = false;
         this.phase = 'playing';
         this.winnerSeat = -1;
+        this.finishOrder = [];
+        this.settle = null;
         this.message = vsAi
-            ? `人机场 · 你 vs 3台电脑 · 每人${CARDS_PER_PLAYER}张 · ${this.players[0].name} 先出`
-            : `四人局 · 每人${CARDS_PER_PLAYER}张 · ${this.players[0].name} 先出牌`;
+            ? `人机场 · 你 vs 3台电脑 · 每人${CARDS_PER_PLAYER}张 · ${this.players[OPENING_LEAD_SEAT].name} 先出`
+            : `四人局 · 每人${CARDS_PER_PLAYER}张 · ${this.players[OPENING_LEAD_SEAT].name} 先出牌`;
     }
 
-    /** 人机场调试：重新发牌开局 */
+    /** 人机场：重新发牌开局 */
     restart(): void {
         this.start();
     }
@@ -69,25 +97,33 @@ export class GameSession {
     }
 
     get human(): PlayerState {
-        return this.players[HUMAN_SEAT];
+        return this.players[this.localSeat];
     }
 
     canHumanChe(): boolean {
         return (
-            this.currentSeat === HUMAN_SEAT &&
+            this.currentSeat === this.localSeat &&
             canChe(this.lastPlay, this.human.hand, this.isFirstResponseOnTrick)
         );
     }
 
     tryChe(): boolean {
-        if (!this.canHumanChe() || !this.lastPlay) {
+        return this.tryCheAt(this.localSeat);
+    }
+
+    tryCheAt(seat: number): boolean {
+        if (this.currentSeat !== seat || this.phase !== 'playing' || !this.lastPlay) {
             return false;
         }
-        const pair = buildChePlay(this.human.hand);
-        if (!pair || !this.lastPlay?.cards[0]) {
+        const hand = this.players[seat].hand;
+        if (!canChe(this.lastPlay, hand, this.isFirstResponseOnTrick)) {
             return false;
         }
-        return this.commitPlay(HUMAN_SEAT, pair, true);
+        const pair = buildChePlay(hand);
+        if (!pair || !this.lastPlay.cards[0]) {
+            return false;
+        }
+        return this.commitPlay(seat, pair, true);
     }
 
     tryPlay(seat: number, cards: PlayingCard[]): boolean {
@@ -108,14 +144,15 @@ export class GameSession {
         }
         this.passStreak++;
         this.message = `${this.players[seat].name} 不出`;
-        if (this.passStreak >= PLAYER_COUNT - 1) {
+        if (this.passStreak >= PASS_LEAD_RULE.passesNeededToClear) {
+            const leadSeat = this.lastPlaySeat;
             this.lastPlay = null;
-            this.lastPlaySeat = -1;
             this.passStreak = 0;
-            this.trickLeadSeat = seat;
-            this.currentSeat = seat;
+            this.trickLeadSeat = leadSeat;
+            this.currentSeat = leadSeat;
+            this.lastPlaySeat = -1;
             this.isFirstResponseOnTrick = false;
-            this.message = `${this.players[seat].name} 获得出牌权`;
+            this.message = `${this.players[leadSeat].name} 获得出牌权`;
         } else {
             this.advanceSeat();
         }
@@ -133,6 +170,7 @@ export class GameSession {
             return false;
         }
 
+        const isLead = this.lastPlay === null;
         let play = validatePlay(cards, this.lastPlay);
         if (fromChe) {
             const pair = buildChePlay(player.hand);
@@ -157,6 +195,9 @@ export class GameSession {
         this.lastPlaySeat = seat;
         this.passStreak = 0;
         this.isFirstResponseOnTrick = false;
+        if (isLead) {
+            this.trickLeadSeat = seat;
+        }
 
         const typeLabel = play.bombLevel ? '炸弹' : play.normalType === 'pair' ? '对子' : '单牌';
         this.message = fromChe
@@ -164,8 +205,11 @@ export class GameSession {
             : `${player.name} 出${typeLabel}`;
 
         if (player.hand.length === 0) {
+            this.finishOrder.push(seat);
+            player.finishPlace = this.finishOrder.length;
             this.phase = 'ended';
             this.winnerSeat = seat;
+            this.settle = this.buildSettle();
             this.message = `${player.name} 获胜！`;
             return true;
         }
@@ -174,20 +218,42 @@ export class GameSession {
         return true;
     }
 
+    private buildSettle(): SettleResult {
+        const remaining = this.players
+            .map((p, seat) => ({ seat, cardsLeft: p.hand.length }))
+            .filter((x) => !this.finishOrder.includes(x.seat))
+            .sort((a, b) => a.cardsLeft - b.cardsLeft);
+
+        const fullOrder = [...this.finishOrder, ...remaining.map((r) => r.seat)];
+        const rankings = fullOrder.map((seat, idx) => {
+            const place = idx + 1;
+            const score = SCORE_RULE.placePoints[idx] ?? 0;
+            this.players[seat].finishPlace = place;
+            this.players[seat].score = score;
+            return {
+                seat,
+                name: this.players[seat].name,
+                place,
+                score,
+                cardsLeft: this.players[seat].hand.length,
+            };
+        });
+        return { winnerSeat: this.winnerSeat, rankings };
+    }
+
     private advanceSeat(): void {
         this.currentSeat = (this.currentSeat + 1) % PLAYER_COUNT;
-        if (
-            this.lastPlay &&
+        // 扯：仅当领出者打出单张 3，且当前座位是对该领出的回应
+        this.isFirstResponseOnTrick =
+            this.lastPlay !== null &&
+            this.lastPlaySeat === this.trickLeadSeat &&
             this.lastPlay.normalType === CHE_RULE.triggerLeadPlayType &&
             this.lastPlay.rank === CHE_RULE.triggerLeadRank &&
-            this.currentSeat !== this.lastPlaySeat
-        ) {
-            this.isFirstResponseOnTrick = true;
-        }
+            this.currentSeat !== this.lastPlaySeat;
     }
 
     tickAi(): void {
-        if (this.phase !== 'playing' || this.currentSeat === HUMAN_SEAT) {
+        if (this.phase !== 'playing' || this.players[this.currentSeat]?.isHuman) {
             return;
         }
         const seat = this.currentSeat;

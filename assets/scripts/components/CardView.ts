@@ -1,13 +1,13 @@
-import { _decorator, Color, Component, Graphics, Label, Node, UITransform } from 'cc';
+import { _decorator, Color, Component, Label, Node, UITransform } from 'cc';
 import { GameTheme } from '../GameTheme';
 import { UIInteract } from '../UIInteract';
 import { UIFactory } from '../UIFactory';
 import type { PlayingCard } from '../game/PlayingCard';
+import type { CardRank, CardSuit } from '../game/QuXianPengYouRules';
 
 const { ccclass, property } = _decorator;
 
-export type CardSuit = '♠' | '♥' | '♣' | '♦';
-export type CardRank = '3' | '4' | '5' | '6' | '7' | '8' | '9' | '10' | 'J' | 'Q' | 'K' | 'A' | '2';
+export type { CardRank, CardSuit };
 
 export interface CardData {
     rank: CardRank;
@@ -17,10 +17,10 @@ export interface CardData {
 @ccclass('CardView')
 export class CardView extends Component {
     @property
-    cardWidth = 96;
+    cardWidth = 100;
 
     @property
-    cardHeight = 136;
+    cardHeight = 140;
 
     cardId = '';
     selected = false;
@@ -38,8 +38,14 @@ export class CardView extends Component {
         transform.setContentSize(this.cardWidth, this.cardHeight);
         transform.setAnchorPoint(0.5, 0.5);
 
-        UIFactory.drawDropShadow(this.node, this.cardWidth + 8, this.cardHeight + 8, 12, -10, 96);
-
+        UIFactory.drawDropShadow(
+            this.node,
+            this.cardWidth + 10,
+            this.cardHeight + 12,
+            14,
+            -8,
+            GameTheme.elevation.md.alpha,
+        );
         this.faceNode = UIFactory.createNode('Face', this.cardWidth, this.cardHeight, this.node);
 
         if (!faceUp) {
@@ -78,17 +84,25 @@ export class CardView extends Component {
         }
         this.selectionRing = UIFactory.createColorBlock(
             this.node,
-            this.cardWidth + 18,
-            this.cardHeight + 18,
-            GameTheme.colors.cardSelectGlow,
-            GameTheme.colors.gold,
+            this.cardWidth + 16,
+            this.cardHeight + 16,
+            GameTheme.card.selectGlow,
+            GameTheme.brand.gold,
             'SelectRing',
-            14,
+            16,
         );
         this.selectionRing.setSiblingIndex(0);
-        const glow = UIFactory.createNode('SelectGlow', this.cardWidth + 8, this.cardHeight + 8, this.node);
+        const glow = UIFactory.createNode('SelectGlow', this.cardWidth + 6, this.cardHeight + 6, this.node);
         glow.setSiblingIndex(0);
-        UIFactory.drawRoundRect(glow, this.cardWidth + 8, this.cardHeight + 8, 14, new Color(255, 220, 140, 32), undefined, 0);
+        UIFactory.drawRoundRect(
+            glow,
+            this.cardWidth + 6,
+            this.cardHeight + 6,
+            15,
+            new Color(255, 220, 140, 36),
+            GameTheme.brand.gold,
+            2,
+        );
     }
 
     private drawBack(): void {
@@ -99,35 +113,32 @@ export class CardView extends Component {
             this.faceNode,
             this.cardWidth,
             this.cardHeight,
-            14,
-            GameTheme.colors.cardBack,
-            GameTheme.colors.goldDark,
-            2.5,
+            15,
+            GameTheme.card.back,
+            GameTheme.brand.goldDark,
+            2,
         );
-        const inner = UIFactory.createNode('BackInner', this.cardWidth - 12, this.cardHeight - 12, this.faceNode);
+        const inner = UIFactory.createNode('BackInner', this.cardWidth - 14, this.cardHeight - 14, this.faceNode);
         UIFactory.drawRoundRect(
             inner,
-            this.cardWidth - 12,
-            this.cardHeight - 12,
-            11,
-            GameTheme.colors.cardBackHi,
-            new Color(255, 232, 186, 48),
+            this.cardWidth - 14,
+            this.cardHeight - 14,
+            12,
+            GameTheme.card.backHi,
+            new Color(255, 232, 186, 52),
             1.2,
         );
-        const pattern = UIFactory.createNode('Pattern', this.cardWidth, this.cardHeight, this.faceNode);
-        const g = pattern.addComponent(Graphics);
-        g.strokeColor = new Color(255, 232, 186, 38);
-        g.lineWidth = 1.2;
-        const w = this.cardWidth * 0.28;
-        const h = this.cardHeight * 0.28;
-        g.roundRect(-w, -h, w * 2, h * 2, 8);
-        g.stroke();
-        g.moveTo(-w, 0);
-        g.lineTo(w, 0);
-        g.moveTo(0, -h);
-        g.lineTo(0, h);
-        g.stroke();
-        UIFactory.createLabel(this.faceNode, '朋友', 30, GameTheme.colors.goldLight, 0, true);
+        const badge = UIFactory.createNode('Badge', 56, 56, this.faceNode);
+        UIFactory.drawRoundRect(badge, 56, 56, 28, GameTheme.brand.goldDark, GameTheme.brand.gold, 2);
+        UIFactory.createLabel(badge, '友', 26, GameTheme.brand.goldLight, 0, true);
+        UIFactory.createLabel(
+            this.faceNode,
+            '朋友',
+            GameTheme.typography.caption,
+            GameTheme.brand.goldLight,
+            -46,
+            true,
+        );
     }
 
     private drawFace(data: CardData): void {
@@ -138,54 +149,59 @@ export class CardView extends Component {
             this.faceNode,
             this.cardWidth,
             this.cardHeight,
-            14,
-            GameTheme.colors.cardFace,
-            GameTheme.colors.cardFaceStroke,
+            15,
+            GameTheme.card.face,
+            GameTheme.card.faceStroke,
             1.5,
         );
-        const inner = UIFactory.createNode('FaceInner', this.cardWidth - 12, this.cardHeight - 12, this.faceNode);
-        UIFactory.drawRoundRect(
-            inner,
+        const innerShadow = UIFactory.createNode(
+            'InnerShadow',
             this.cardWidth - 12,
             this.cardHeight - 12,
-            11,
+            this.faceNode,
+        );
+        UIFactory.drawRoundRect(
+            innerShadow,
+            this.cardWidth - 12,
+            this.cardHeight - 12,
+            12,
             new Color(0, 0, 0, 0),
-            new Color(172, 156, 136, 72),
+            new Color(172, 156, 136, 64),
             1,
         );
-        const hi = UIFactory.createNode('FaceHi', this.cardWidth - 14, 16, this.faceNode);
-        hi.setPosition(0, this.cardHeight * 0.5 - 14, 0);
-        UIFactory.drawRoundRect(hi, this.cardWidth - 14, 16, 7, GameTheme.colors.shineStrong, undefined, 0);
+        const hi = UIFactory.createNode('FaceHi', this.cardWidth - 16, 18, this.faceNode);
+        hi.setPosition(0, this.cardHeight * 0.5 - 16, 0);
+        UIFactory.drawRoundRect(hi, this.cardWidth - 16, 18, 8, new Color(255, 255, 255, 48), undefined, 0);
 
         const isRed = data.suit === '♥' || data.suit === '♦';
-        const color = isRed ? GameTheme.colors.red : GameTheme.colors.black;
-        const rankFontSize = data.rank === '10' ? 22 : 28;
+        const color = isRed ? GameTheme.card.red : GameTheme.card.black;
+        const rankFontSize = data.rank === '10' ? 24 : 30;
 
-        const rankNode = UIFactory.createNode('Rank', 44, 34, this.faceNode);
+        const rankNode = UIFactory.createNode('Rank', 48, 36, this.faceNode);
         rankNode.setPosition(-this.cardWidth * 0.3, this.cardHeight * 0.3, 0);
         const rankLabel = rankNode.addComponent(Label);
         rankLabel.string = data.rank;
         UIFactory.applyLabelStyle(rankLabel, rankFontSize, color, true, Label.HorizontalAlign.LEFT);
 
         if (data.suit) {
-            const suitSmall = UIFactory.createNode('SuitSmall', 30, 24, this.faceNode);
-            suitSmall.setPosition(-this.cardWidth * 0.3, this.cardHeight * 0.1, 0);
+            const suitSmall = UIFactory.createNode('SuitSmall', 32, 26, this.faceNode);
+            suitSmall.setPosition(-this.cardWidth * 0.3, this.cardHeight * 0.08, 0);
             const suitSmallLabel = suitSmall.addComponent(Label);
             suitSmallLabel.string = data.suit;
-            UIFactory.applyLabelStyle(suitSmallLabel, 20, color, false, Label.HorizontalAlign.LEFT);
+            UIFactory.applyLabelStyle(suitSmallLabel, 22, color, false, Label.HorizontalAlign.LEFT);
 
-            const bottomRank = UIFactory.createNode('BottomRank', 44, 34, this.faceNode);
+            const bottomRank = UIFactory.createNode('BottomRank', 48, 36, this.faceNode);
             bottomRank.setPosition(this.cardWidth * 0.3, -this.cardHeight * 0.28, 0);
             bottomRank.setRotationFromEuler(0, 0, 180);
             const bottomRankLabel = bottomRank.addComponent(Label);
             bottomRankLabel.string = data.rank;
             UIFactory.applyLabelStyle(bottomRankLabel, rankFontSize - 2, color, true, Label.HorizontalAlign.LEFT);
 
-            const center = UIFactory.createNode('Center', this.cardWidth, 60, this.faceNode);
-            center.setPosition(0, 2, 0);
+            const center = UIFactory.createNode('Center', this.cardWidth, 68, this.faceNode);
+            center.setPosition(0, 0, 0);
             const centerLabel = center.addComponent(Label);
             centerLabel.string = data.suit;
-            UIFactory.applyLabelStyle(centerLabel, 52, new Color(color.r, color.g, color.b, 200));
+            UIFactory.applyLabelStyle(centerLabel, 56, new Color(color.r, color.g, color.b, 210));
         }
     }
 
@@ -195,7 +211,7 @@ export class CardView extends Component {
         faceUp = true,
         onToggle?: (id: string) => void,
     ): CardView {
-        const node = UIFactory.createNode(`Card_${card.id}`, 96, 136, parent);
+        const node = UIFactory.createNode(`Card_${card.id}`, 100, 140, parent);
         const view = node.addComponent(CardView);
         view.onToggle = onToggle ?? null;
         view.bindPlayingCard(card, faceUp);

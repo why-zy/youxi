@@ -1,7 +1,11 @@
-import { CHE_RULE } from './QuXianPengYouRules';
+import { CHE_RULE, PlayType } from './QuXianPengYouRules';
 import { analyzePlay, canBeatPlay, type PlayHand } from './PlayPattern';
 import type { PlayingCard } from './PlayingCard';
 
+/**
+ * 扯：桌上必须是「领出的单张 3」（isFirstResponseOnTrick 已由 session 按 trickLead 判定），
+ * 且己方持有对 3。
+ */
 export function canChe(
     tablePlay: PlayHand | null,
     hand: PlayingCard[],
@@ -10,7 +14,16 @@ export function canChe(
     if (!tablePlay || !isFirstResponseOnTrick) {
         return false;
     }
-    if (tablePlay.normalType !== CHE_RULE.triggerLeadPlayType || tablePlay.rank !== CHE_RULE.triggerLeadRank) {
+    if (tablePlay.cheLocked) {
+        return false;
+    }
+    if (tablePlay.normalType !== PlayType.Single && tablePlay.normalType !== CHE_RULE.triggerLeadPlayType) {
+        return false;
+    }
+    if (tablePlay.rank !== CHE_RULE.triggerLeadRank) {
+        return false;
+    }
+    if (tablePlay.cards.length !== 1) {
         return false;
     }
     const pair3 = hand.filter((c) => c.rank === CHE_RULE.requiredPairRank);

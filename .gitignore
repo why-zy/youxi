@@ -4,3 +4,10 @@ temp/
 build/
 profiles/
 native/
+node_modules/
+server/node_modules/
+server/dist/
+.DS_Store
+*.log
+.cursor/skills/ui-ux-pro-max/scripts/__pycache__/
+

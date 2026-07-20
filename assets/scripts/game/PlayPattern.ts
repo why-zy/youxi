@@ -1,5 +1,11 @@
-import type { CardRank } from '../components/CardView';
-import { BombLevel, compareRank, RANK_ORDER } from './QuXianPengYouRules';
+import type { CardRank } from './QuXianPengYouRules';
+import {
+    BANZI_FLUSH_CROSS,
+    BombLevel,
+    compareRank,
+    compareSuit,
+    RANK_ORDER,
+} from './QuXianPengYouRules';
 import type { PlayingCard } from './PlayingCard';
 
 export type NormalPlayType = 'single' | 'pair';
@@ -11,6 +17,8 @@ export interface PlayHand {
     bombLevel?: BombLevel;
     /** 同花张数（二级炸弹） */
     flushLength?: number;
+    /** 同花最大牌花色（同张数同点次级比较） */
+    flushSuit?: PlayingCard['suit'];
     /** 板子包含的对子数 */
     banZiPairCount?: number;
     /** 扯成的三张，仅炸弹可压 */
@@ -29,9 +37,9 @@ function isConsecutiveRanks(ranks: CardRank[]): boolean {
     if (ranks.length < 2) {
         return true;
     }
-    const idx = ranks.map((r) => RANK_ORDER.indexOf(r)).sort((a, b) => a - b);
-    for (let i = 1; i < idx.length; i++) {
-        if (idx[i] !== idx[i - 1] + 1) {
+    const order = ranks.map((r) => RANK_ORDER.indexOf(r)).sort((a, b) => a - b);
+    for (let i = 1; i < order.length; i++) {
+        if (order[i] !== order[i - 1] + 1) {
             return false;
         }
     }
@@ -80,7 +88,10 @@ export function analyzePlay(cards: PlayingCard[], cheLocked = false): PlayHand |
         return null;
     }
 
-    const sorted = [...cards].sort((a, b) => compareRank(a.rank, b.rank));
+    const sorted = [...cards].sort((a, b) => {
+        const dr = compareRank(a.rank, b.rank);
+        return dr !== 0 ? dr : compareSuit(a.suit, b.suit);
+    });
     const counts = rankCounts(sorted);
     const ranks = [...counts.keys()];
 
@@ -106,11 +117,13 @@ export function analyzePlay(cards: PlayingCard[], cheLocked = false): PlayHand |
     }
 
     if (isFlush(sorted)) {
+        const top = sorted[sorted.length - 1];
         return {
             cards: sorted,
             bombLevel: BombLevel.Flush,
             flushLength: sorted.length,
-            rank: sorted[sorted.length - 1].rank,
+            rank: top.rank,
+            flushSuit: top.suit,
         };
     }
 
@@ -135,6 +148,16 @@ export function comparePlay(a: PlayHand, b: PlayHand): number {
             if (lenDiff !== 0) {
                 return lenDiff;
             }
+            if (a.rank && b.rank) {
+                const rd = compareRank(b.rank, a.rank);
+                if (rd !== 0) {
+                    return rd;
+                }
+            }
+            if (a.flushSuit && b.flushSuit) {
+                return compareSuit(b.flushSuit, a.flushSuit);
+            }
+            return 0;
         }
         if (bombA === BombLevel.BanZi && bombB === BombLevel.BanZi) {
             const pairDiff = (b.banZiPairCount ?? 0) - (a.banZiPairCount ?? 0);
@@ -171,11 +194,29 @@ export function canBeatPlay(last: PlayHand | null, next: PlayHand): boolean {
     }
 
     if (last.bombLevel && next.bombLevel) {
-        if (last.bombLevel === BombLevel.Flush && last.flushLength === 3 && next.bombLevel === BombLevel.BanZi) {
+        if (
+            last.bombLevel === BombLevel.Flush &&
+            last.flushLength === BANZI_FLUSH_CROSS.banZiBeatsFlushLength &&
+            next.bombLevel === BombLevel.BanZi
+        ) {
+            return true;
+        }
+        if (
+            last.bombLevel === BombLevel.BanZi &&
+            next.bombLevel === BombLevel.Flush &&
+            (next.flushLength ?? 0) >= BANZI_FLUSH_CROSS.flushBeatsBanZiMinLength
+        ) {
             return true;
         }
         if (last.bombLevel === BombLevel.BanZi && next.bombLevel === BombLevel.Flush) {
-            return (next.flushLength ?? 0) > 3;
+            return false;
+        }
+        if (
+            last.bombLevel === BombLevel.Flush &&
+            next.bombLevel === BombLevel.BanZi &&
+            (last.flushLength ?? 0) >= BANZI_FLUSH_CROSS.flushBeatsBanZiMinLength
+        ) {
+            return false;
         }
         return comparePlay(last, next) > 0;
     }

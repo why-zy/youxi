@@ -6,8 +6,9 @@ import type { PlayingCard } from '../game/PlayingCard';
 
 const { ccclass, property } = _decorator;
 
-export type CardSuit = '♠' | '♥' | '♣' | '♦';
-export type CardRank = '3' | '4' | '5' | '6' | '7' | '8' | '9' | '10' | 'J' | 'Q' | 'K' | 'A' | '2';
+import type { CardRank, CardSuit } from '../game/QuXianPengYouRules';
+
+export type { CardRank, CardSuit };
 
 export interface CardData {
     rank: CardRank;

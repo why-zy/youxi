@@ -5,13 +5,17 @@
  * 完整人类可读说明见项目根目录 {@link ../../GAME_RULES.md}。
  */
 
-import type { CardRank } from '../components/CardView';
-
 /** 规则文档（项目根目录） */
 export const RULES_DOC_PATH = 'GAME_RULES.md';
 
 /** 本模块路径（相对 assets/scripts） */
 export const RULES_MODULE_PATH = 'assets/scripts/game/QuXianPengYouRules.ts';
+
+/** 点数（无大小王） */
+export type CardRank = '3' | '4' | '5' | '6' | '7' | '8' | '9' | '10' | 'J' | 'Q' | 'K' | 'A' | '2';
+
+/** 花色 */
+export type CardSuit = '♠' | '♥' | '♣' | '♦';
 
 // ---------------------------------------------------------------------------
 // 基础牌型 · 点数大小
@@ -37,6 +41,12 @@ export const RANK_ORDER: readonly CardRank[] = [
     '2',
 ] as const;
 
+/**
+ * 花色次序（同点数 / 同花张数相同时作次级比较）：♠ < ♥ < ♣ < ♦
+ * 索引越大，花色越大。
+ */
+export const SUIT_ORDER: readonly CardSuit[] = ['♠', '♥', '♣', '♦'] as const;
+
 /** 最小点数（单牌/对子） */
 export const MIN_RANK: CardRank = '3';
 
@@ -44,7 +54,7 @@ export const MIN_RANK: CardRank = '3';
 export const MAX_RANK: CardRank = '2';
 
 // ---------------------------------------------------------------------------
-// 用牌 · 人数
+// 用牌 · 人数 · 先手 · 过牌领出
 // ---------------------------------------------------------------------------
 
 /** 标准一副扑克张数（无大小王、无花牌） */
@@ -55,6 +65,36 @@ export const PLAYER_COUNT = 4;
 
 /** 每人手牌张数 */
 export const CARDS_PER_PLAYER = 13;
+
+/**
+ * 开局先手：座位 0 先出（东家 / 电脑东）。
+ * 正式联网局可由服务端按房主或随机指定，写入 session.currentSeat。
+ */
+export const OPENING_LEAD_SEAT = 0;
+
+/**
+ * 过牌领出：其余 3 人连续「不出」后，领出权归上轮最大出牌者（lastPlaySeat），
+ * 清空桌面牌，由其自由出任意合法牌型。
+ */
+export const PASS_LEAD_RULE = {
+    passesNeededToClear: PLAYER_COUNT - 1,
+    leadReturnsToLastPlaySeat: true,
+} as const;
+
+// ---------------------------------------------------------------------------
+// 计分（出完即胜 · 名次分）
+// ---------------------------------------------------------------------------
+
+/**
+ * 终局计分：按出完先后记名次，名次对应基础分。
+ * 炸弹额外奖惩可在后续版本扩展；当前仅名次分。
+ */
+export const SCORE_RULE = {
+    /** 第 1~4 名得分（先出完为第 1） */
+    placePoints: [3, 1, 0, -2] as const,
+    /** 扯成三张 / 炸弹不另计分（预留开关） */
+    bombBonusEnabled: false,
+} as const;
 
 // ---------------------------------------------------------------------------
 // 牌型枚举（非炸弹普通出牌）
@@ -135,14 +175,29 @@ export const QUAD_BOMB_RANK_ORDER: readonly CardRank[] = RANK_ORDER;
 
 /**
  * 同花比较规则：
- * - 同花按张数比大小：张数越多，同花越大
- * - 例如 3456 同花能压过最大的 3 张同花
+ * 1. 先比张数：张数越多越大（3456 同花 > 任意 3 张同花）
+ * 2. 张数相同：再比最大点数（按 RANK_ORDER）
+ * 3. 最大点数仍相同：再比最大牌花色（按 SUIT_ORDER）
+ * 同花必须同花色且点数连续（≥3 张）。
  */
 export const FLUSH_COMPARE_RULE = {
-    /** 同花之间先比张数，张数多者大 */
     compareByCardCountFirst: true,
-    /** 张数相同时再比最大牌/花色等（具体实现待牌桌逻辑补充） */
-    example: '3456 同花 > 任意 3 张同花（含最大 3 张同花）',
+    thenByMaxRank: true,
+    thenByMaxSuit: true,
+    mustBeConsecutive: true,
+    minLength: 3,
+    example: '3456 同花 > 任意 3 张同花；同张数时比最大点，再比花色',
+} as const;
+
+/**
+ * 板子 vs 同花交叉压制：
+ * - 板子（≥3 对连续对子）可压过 **3 张** 同花
+ * - **4 张及以上** 同花可压过板子（任意对子数的板子）
+ * - 板子之间：先比对子数，再比最大点数
+ */
+export const BANZI_FLUSH_CROSS = {
+    banZiBeatsFlushLength: 3,
+    flushBeatsBanZiMinLength: 4,
 } as const;
 
 // ---------------------------------------------------------------------------
@@ -152,12 +207,13 @@ export const FLUSH_COMPARE_RULE = {
 /**
  * 炸弹压制关系摘要（等级从低到高）：
  * 1. 三张相同（一级） < 同花（二级） < 板子 < 四张相同（最高）
- * 2. 板子可压过 3 张同花
- * 3. 同花内部：张数越多越大
+ * 2. 板子可压过 3 张同花；≥4 张同花可压过板子
+ * 3. 同花内部：张数 → 最大点 → 花色
  * 4. 扯成的三张 3：仅炸弹可压
  */
 export const BEAT_SUMMARY = {
     banZiBeatsTripleFlush: true,
+    longFlushBeatsBanZi: true,
     flushBeatsByCardCount: true,
     cheTripleOnlyBeatenByBomb: true,
 } as const;
@@ -165,4 +221,9 @@ export const BEAT_SUMMARY = {
 /** 比较两个点数的顺序，返回负数/0/正数（a<b / a=b / a>b） */
 export function compareRank(a: CardRank, b: CardRank): number {
     return RANK_ORDER.indexOf(a) - RANK_ORDER.indexOf(b);
+}
+
+/** 比较两个花色的顺序，返回负数/0/正数（a<b / a=b / a>b） */
+export function compareSuit(a: CardSuit, b: CardSuit): number {
+    return SUIT_ORDER.indexOf(a) - SUIT_ORDER.indexOf(b);
 }

@@ -154,7 +154,7 @@ export class LobbyScene extends Component {
 
         UIFactory.createLabel(card, '人机场', 44, GameTheme.colors.goldLight, 62, true);
         UIFactory.createLabel(card, '你和 3 台电脑同桌，节奏稳定、适合练手', 23, GameTheme.colors.textSecondary, 18);
-        UIFactory.createLabel(card, '看电脑牌、AI 加速、轮到你等调试入口都保留', 20, GameTheme.colors.textMuted, -18);
+        UIFactory.createLabel(card, '本地练牌 · 正式规则与结算已启用', 20, GameTheme.colors.textMuted, -18);
 
         UIFactory.createPrimaryButton(
             card,
@@ -170,14 +170,14 @@ export class LobbyScene extends Component {
         const rooms: RoomInfo[] = [
             {
                 name: '同乡场',
-                desc: '经典朋友 · 低倍场',
-                tag: '休闲',
+                desc: '快速匹配 · 空位 AI 补齐',
+                tag: '匹配',
                 accent: new Color(42, 98, 158, 255),
                 accentStroke: new Color(120, 180, 230, 255),
             },
             {
                 name: '朋友场',
-                desc: '熟人组局 · 自定规则',
+                desc: '创建房间 · 熟人同桌',
                 tag: '组局',
                 accent: new Color(128, 78, 42, 255),
                 accentStroke: new Color(220, 170, 100, 255),
@@ -187,12 +187,16 @@ export class LobbyScene extends Component {
         const panel = UIFactory.createGlassPanel(parent, width - 40, 288, GameTheme.radius.xl, -114, GameTheme.colors.panelSoft);
         panel.name = 'RoomPanel';
         UIFactory.createLabel(panel, '更多场次', 26, GameTheme.colors.goldLight, 112, true);
-        UIFactory.createLabel(panel, '保留当前稳态方案，入口弱化但仍清晰', 20, GameTheme.colors.textMuted, 82);
+        UIFactory.createLabel(panel, '联网场次需启动 server（ws://127.0.0.1:9090）', 18, GameTheme.colors.textMuted, 82);
 
         rooms.forEach((room, index) => {
             const itemW = width - 80;
             const itemH = 96;
-            const item = UIFactory.createTappableRow(panel, itemW, itemH, () => GameRouter.goTableVsAi(), room.name);
+            const onEnter =
+                room.name === '同乡场'
+                    ? () => GameRouter.goOnlineQuickMatch()
+                    : () => GameRouter.goOnlineCreateRoom();
+            const item = UIFactory.createTappableRow(panel, itemW, itemH, onEnter, room.name);
             item.setPosition(0, 24 - index * 106, 0);
 
             UIFactory.drawRoundRect(
@@ -220,7 +224,7 @@ export class LobbyScene extends Component {
             titleLabel.string = room.name;
             UIFactory.applyLabelStyle(titleLabel, 30, GameTheme.colors.textPrimary, true, Label.HorizontalAlign.LEFT);
 
-            const desc = UIFactory.createNode('Desc', 280, 32, item);
+            const desc = UIFactory.createNode('Desc', 300, 32, item);
             desc.setPosition(-itemW * 0.08, -18, 0);
             const descLabel = desc.addComponent(Label);
             descLabel.string = room.desc;
@@ -237,7 +241,7 @@ export class LobbyScene extends Component {
                 22,
             );
 
-            const entry = UIFactory.createSecondaryButton(item, '进入', 118, 48, () => GameRouter.goTableVsAi(), 0);
+            const entry = UIFactory.createSecondaryButton(item, '进入', 118, 48, onEnter, 0);
             entry.setPosition(itemW * 0.3, 0, 0);
             UIInteract.popIn(item, index * 0.06, 0.94);
         });
